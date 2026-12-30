@@ -8,6 +8,13 @@ public sealed record Outcome(bool Ok, Say Text);
 /// Carries out one step on the desktop. Runs off the UI thread; the token is the stop button.
 public sealed class Hands(Apps apps, Marks marks)
 {
+    /// True when nothing in the steps depends on exact wording, so the quick speech model's version is good enough.
+    public bool Plain(List<Command> steps) => steps.Count > 0 && steps.All(c => c.Kind switch
+    {
+        Kind.Type or Kind.Search or Kind.Click or Kind.DoubleClick or Kind.RightClick => c.Arg.Length == 0,
+        Kind.Open or Kind.Close or Kind.SwitchTo => c.Arg.Length == 0 || apps.Knows(c.Arg), _ => true
+    });
+
     static Outcome Yes(string ar, string en) => new(true, new(ar, en));
     static Outcome Not(string ar, string en) => new(false, new(ar, en));
     static readonly Outcome NoWindow = Not("ما في نافذة مفتوحة قدّامي.", "There's no window in front.");

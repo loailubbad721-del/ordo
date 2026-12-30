@@ -25,8 +25,9 @@ public static class Screen
             var found = new List<Spot>(); var box = Native.Bounds(window); var r = new CacheRequest { AutomationElementMode = AutomationElementMode.None };
             foreach (var p in (AutomationProperty[])[AutomationElement.NameProperty, AutomationElement.BoundingRectangleProperty, AutomationElement.ControlTypeProperty, AutomationElement.IsOffscreenProperty, AutomationElement.IsEnabledProperty, AutomationElement.HelpTextProperty]) r.Add(p);
             var want = new AndCondition(new OrCondition([.. Types.Select(t => new PropertyCondition(AutomationElement.ControlTypeProperty, t))]), new PropertyCondition(AutomationElement.IsOffscreenProperty, false), new PropertyCondition(AutomationElement.IsEnabledProperty, true));
+            var root = AutomationElement.FromHandle(window);                              // before the cache is active: it needs a live handle
             using (r.Activate())
-                foreach (AutomationElement e in AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, want))
+                foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, want))
                 {
                     var b = e.Cached.BoundingRectangle; if (b.IsEmpty || b.Width < 5 || b.Height < 5) continue;
                     if (e.Cached.ControlType == ControlType.Image && e.Cached.Name.Length == 0) continue;

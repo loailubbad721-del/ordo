@@ -11,7 +11,7 @@ public sealed class Assistant
 {
     readonly Settings S; readonly IMic _mic; readonly Ears _ears; readonly Voice _voice; readonly Hands _hands; readonly Marks _marks; readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     readonly Vad _vad = new(); readonly Channel<(float[] audio, State then, int turn)> _heard = Channel.CreateUnbounded<(float[], State, int)>();
-    CancellationTokenSource? _work; TaskCompletionSource<bool>? _answer; long _deadline, _deaf; int _turn; bool _arabic; volatile State _state = State.Idle;
+    CancellationTokenSource? _work; CancellationTokenSource _hearing = new(); TaskCompletionSource<bool>? _answer; long _deadline, _deaf; int _turn; bool _arabic; volatile State _state = State.Idle;
 
     public State State => _state;
     public Say Line { get; private set; } = new("", "");
@@ -42,9 +42,9 @@ public sealed class Assistant
     {
         if (Paused || !S.Mic || !S.WakeOn) _mic.Stop(); else if (!_mic.Open) { _vad.Reset(); _mic.Start(); }
         Set(Paused ? State.Paused : S.WakeOn && S.Mic ? State.Waiting : State.Idle);
-        if (S.WakeOn && S.Mic) _ = Guarded(() => _ears.Load(true));
+        if (S.WakeOn && S.Mic) _ = Guarded(() => _ears.Load());
     }
-    public void Start() { Rest(); if (S.Mic) _ = Guarded(() => _ears.Load(S.WakeOn)); }
+    public void Start() { Rest(); if (S.Mic) _ = Guarded(() => _ears.Load()); }
 
     // ---- microphone thread ----
     void Frame(float[] f)
@@ -88,16 +88,18 @@ public sealed class Assistant
         _voice.Stop(); OpenEars(new("عم بسمعك", "I'm listening")); _ = _voice.Tone(true);
     }
 
+    void Forget() { _hearing.Cancel(); _hearing = new(); }
+
     void OpenEars(Say line)
     {
-        _turn++; _vad.Reset(); _deadline = Now + 7000; Line = line; Set(State.Listening); if (!_mic.Open) _mic.Start(); Changed?.Invoke();
-        _ = Guarded(() => _ears.Load(false));
+        _turn++; Forget(); _vad.Reset(); _deadline = Now + 7000; Line = line; Set(State.Listening); if (!_mic.Open) _mic.Start(); Changed?.Invoke();
+        _ = Guarded(() => _ears.Load());
     }
 
     /// Ends everything now: the running step, a pending question, speech, and any key or button held down.
     public void StopAll(bool quiet = false)
     {
-        _turn++; var busy = _work is not null || _answer is not null; _work?.Cancel(); _answer?.TrySetResult(false); _voice.Stop(); Keys.Release(); Hands.AbortPower(); _marks.Clear(); Controlling = false;
+        _turn++; Forget(); var busy = _work is not null || _answer is not null; _work?.Cancel(); _answer?.TrySetResult(false); _voice.Stop(); Keys.Release(); Hands.AbortPower(); _marks.Clear(); Controlling = false;
         if (!quiet) { Line = new("وقّفت", "Stopped"); if (busy) _ = _voice.Tone(false); }
         Rest();
     }
@@ -111,7 +113,7 @@ public sealed class Assistant
     public void Revoke() { S.Mic = S.Control = false; StopAll(true); _mic.Stop(); S.Save(); Show(new("سكّرت المايكروفون والتحكم", "Microphone and control are off")); }
     public void Allow(bool? mic = null, bool? control = null)
     {
-        if (mic is { } m) { S.Mic = m; if (!m) { StopAll(true); _mic.Stop(); } else _ = Guarded(() => _ears.Load(S.WakeOn)); }
+        if (mic is { } m) { S.Mic = m; if (!m) { StopAll(true); _mic.Stop(); } else _ = Guarded(() => _ears.Load()); }
         if (control is { } c) { S.Control = c; if (!c && _work is not null) StopAll(true); }
         S.Save(); Rest();
     }
@@ -119,19 +121,21 @@ public sealed class Assistant
 
     // ---- what was heard ----
 
+    Task<string> Hear(float[] audio) => _ears.Hear(audio, S.Speech, t => _hands.Plain(Parser.Parse(new Wake(S.WakePhrase).After(t) ?? t)), _hearing.Token);
+
     async Task WakeUp(float[] audio)
     {
         if (_state != State.Waiting) return; var turn = _turn; var wake = new Wake(S.WakePhrase);
         var t = await _ears.Spot(audio, S.Speech, S.WakePhrase + ". ", x => wake.After(x) is not null); if (t is null || turn != _turn || _state != State.Waiting) return;
         if (wake.After(t)!.Length < 3 || audio.Length < Vad.Rate * 1.4) { OpenEars(new("عم بسمعك", "I'm listening")); _ = _voice.Tone(true); return; }
-        Set(State.Thinking); var full = await _ears.Hear(audio, S.Speech); if (turn != _turn) return;        // the command came in the same breath
+        Set(State.Thinking); var full = await Hear(audio); if (turn != _turn) return;        // the command came in the same breath
         await Act(wake.After(full) is { Length: > 0 } rest ? rest : wake.After(t)!);
     }
 
     async Task Understand(float[] audio, int turn)
     {
         if (turn != _turn || _state != State.Listening) return;
-        Set(State.Thinking); var t = await _ears.Hear(audio, S.Speech); if (turn != _turn) return;
+        Set(State.Thinking); var t = await Hear(audio); if (turn != _turn) return;
         if (Noise.Is(t)) { _deadline = Now + 7000; Set(State.Listening); return; }
         await Act(new Wake(S.WakePhrase).After(t) is { Length: > 0 } rest ? rest : t);
     }
@@ -145,7 +149,7 @@ public sealed class Assistant
 
     async Task Reply(float[] audio)
     {
-        if (_answer is not { } a) return; var t = await _ears.Hear(audio, S.Speech); if (a != _answer) return;
+        if (_answer is not { } a) return; var t = await Hear(audio); if (a != _answer) return;
         switch (Parser.Parse(t)) { case [{ Kind: Kind.Yes }]: a.TrySetResult(true); break; case [{ Kind: Kind.No or Kind.Stop }]: a.TrySetResult(false); break; }
     }
 
@@ -176,7 +180,7 @@ public sealed class Assistant
     async Task Run(string text, List<Command> steps)
     {
         using var cts = new CancellationTokenSource(); _work = cts; var ct = cts.Token; var turn = _turn; Outcome last = new(true, new("", ""));
-        Line = new(text, text); Set(State.Working); _vad.Reset(); if (S.Mic && !_mic.Open) _mic.Start(); _ = Guarded(() => _ears.Load(true));
+        Line = new(text, text); Set(State.Working); _vad.Reset(); if (S.Mic && !_mic.Open) _mic.Start(); _ = Guarded(() => _ears.Load());
         try
         {
             foreach (var c in steps)

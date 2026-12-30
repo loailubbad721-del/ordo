@@ -1,6 +1,29 @@
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
 
 namespace Ordo.App;
+
+/// While ORDO moves the mouse its Stop button is hard to reach, so any click that isn't ORDO's own stops it.
+public sealed class TakeOver
+{
+    delegate IntPtr Hook(int code, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Hook f, IntPtr module, uint thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(IntPtr name);
+    readonly Hook _f; IntPtr _h; public event Action? Clicked;
+
+    public TakeOver() => _f = (code, w, l) =>
+    {
+        if (code >= 0 && w is 0x201 or 0x204 && Marshal.ReadIntPtr(l, 24) != Keys.Tag) System.Windows.Application.Current.Dispatcher.BeginInvoke(() => Clicked?.Invoke());
+        return CallNextHookEx(_h, code, w, l);
+    };
+    public void On(bool on)
+    {
+        if (on == (_h != IntPtr.Zero)) return;
+        if (on) _h = SetWindowsHookEx(14, _f, GetModuleHandle(IntPtr.Zero), 0); else { UnhookWindowsHookEx(_h); _h = IntPtr.Zero; }
+    }
+}
 
 /// System-wide keys: the listen shortcut always, Esc only while there is something to stop.
 public sealed class Hotkeys : IDisposable

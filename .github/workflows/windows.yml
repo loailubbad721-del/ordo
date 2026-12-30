@@ -54,6 +54,7 @@ jobs:
 
   desktop:
     needs: build
+    strategy: { fail-fast: false, matrix: { what: [voice, lab] } }
     runs-on: windows-latest
     timeout-minutes: 45
     defaults: { run: { shell: pwsh } }
@@ -62,14 +63,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - uses: actions/cache@v4
-        with: { path: piper, key: piper-1 }
+        with: { path: piper, key: piper-2 }
       - name: Test voices
         run: |
+          pip install --quiet --disable-pip-version-check piper-tts pillow
           if (Test-Path piper/ar.onnx) { exit 0 }
           New-Item -ItemType Directory -Force piper | Out-Null
           function Get-It($u, $o) { curl.exe -fsSL --retry 4 -o $o $u; if ($LASTEXITCODE) { throw $u } }
-          Get-It "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" piper.zip
-          Expand-Archive piper.zip piper
           $v = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
           foreach ($x in "", ".json") {
             Get-It "$v/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx$x" "piper/ar.onnx$x"
@@ -81,16 +81,28 @@ jobs:
           $p = Start-Process installer/ORDO-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=install.log" -Wait -PassThru
           if ($p.ExitCode) { Get-Content install.log -Tail 40; exit 1 }
           Get-ChildItem "$env:LOCALAPPDATA\Programs\ORDO" | Measure-Object Length -Sum
-          (Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Out-String)
-      - name: Use it by voice on the desktop
+      - name: Measure listening
+        if: matrix.what == 'lab'
         run: |
-          & e2e/Ordo.E2E.exe "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe" "$pwd\shots" "$pwd\piper" 2>&1 | Tee-Object shots.txt
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          & e2e/Ordo.E2E.exe "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe" "$pwd\shots" "$pwd\piper" lab 2>&1
+      - name: Use it by voice on the desktop
+        if: matrix.what == 'voice'
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          & e2e/Ordo.E2E.exe "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe" "$pwd\shots" "$pwd\piper" 2>&1
           exit $LASTEXITCODE
+      - name: Screenshots
+        if: always() && matrix.what == 'voice'
+        shell: python
+        run: |
+          import base64, glob, io, os
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*.png")):
+              b = io.BytesIO(); Image.open(f).convert("RGB").resize((1200, 675)).save(b, "JPEG", quality=62); s = base64.b64encode(b.getvalue()).decode()
+              print("SHOT", os.path.basename(f)); [print("~" + s[i:i+4000]) for i in range(0, len(s), 4000)]
       - name: Uninstall
         if: always()
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\ORDO\unins000.exe" "/VERYSILENT" -Wait; Start-Sleep 4
           if (Test-Path "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe") { throw "still installed" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots, path: "shots*" }

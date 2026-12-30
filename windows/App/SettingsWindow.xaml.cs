@@ -45,12 +45,12 @@ public partial class SettingsWindow : Window
     static readonly (string, string)[] EnglishExamples =
     [
         ("Programs", "\"Open Word\", \"close Paint\", \"switch to Chrome\""), ("Writing", "\"Type good morning\", \"new line\", \"make it bold\", \"save\""), ("Anything on screen", "\"Click File\", or \"show numbers\" then \"12\""), ("Any point", "\"Show grid\", \"5\", \"3\", \"click\""),
-        ("Browser", "\"Search for coffee\", \"open YouTube\", \"new tab\", \"scroll down\""), ("Drawing", "\"Open Paint, then draw a circle\""), ("Photoshop", "\"New layer\", \"brush\", \"undo\", \"press control shift s\""), ("Windows", "\"Minimize\", \"snap left\", \"show desktop\", \"take a screenshot\""), ("Stop", "\"Stop\", the Esc key, or the button on the floating microphone")
+        ("Browser", "\"Search for coffee\", \"open YouTube\", \"new tab\", \"scroll down\""), ("Drawing", "\"Open Paint, then draw a circle\""), ("Photoshop", "\"New layer\", \"brush\", \"undo\", \"press control shift s\""), ("Windows", "\"Minimize\", \"snap left\", \"show desktop\", \"take a screenshot\""), ("Stop", "\"Stop\", the Esc key, a mouse click, or the button on the floating microphone")
     ];
     static readonly (string, string)[] ArabicExamples =
     [
         ("البرامج", "\"افتح وورد\"، \"سكر الرسام\"، \"روح على كروم\""), ("الكتابة", "\"اكتب صباح الخير\"، \"سطر جديد\"، \"غامق\"، \"احفظ\""), ("أي إشي على الشاشة", "\"اضغط على ملف\"، أو \"اظهر الأرقام\" وبعدها \"12\""), ("أي نقطة", "\"اظهر الشبكة\"، \"5\"، \"3\"، \"اضغط\""),
-        ("المتصفح", "\"ابحث عن قهوة\"، \"افتح يوتيوب\"، \"تبويب جديد\"، \"انزل لتحت\""), ("الرسم", "\"افتح الرسام وارسم دائرة\""), ("فوتوشوب", "\"طبقة جديدة\"، \"فرشاة\"، \"تراجع\""), ("النوافذ", "\"صغر\"، \"حطها يسار\"، \"سطح المكتب\"، \"صور الشاشة\""), ("الإيقاف", "\"وقف\"، أو زر Esc، أو الزر على المايكروفون العائم")
+        ("المتصفح", "\"ابحث عن قهوة\"، \"افتح يوتيوب\"، \"تبويب جديد\"، \"انزل لتحت\""), ("الرسم", "\"افتح الرسام وارسم دائرة\""), ("فوتوشوب", "\"طبقة جديدة\"، \"فرشاة\"، \"تراجع\""), ("النوافذ", "\"صغر\"، \"حطها يسار\"، \"سطح المكتب\"، \"صور الشاشة\""), ("الإيقاف", "\"وقف\"، أو زر Esc، أو كبسة ماوس، أو الزر على المايكروفون العائم")
     ];
 
     static void Rule(Panel p) { if (p.Children.Count > 0) p.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromRgb(44, 44, 49)) }); }

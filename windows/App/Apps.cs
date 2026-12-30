@@ -25,6 +25,8 @@ public sealed class Apps
     volatile List<(string name, string id)> _all = [];
     public int Count => _all.Count;
 
+    public bool Knows(string spoken) => Look(spoken) is not null || Installed(spoken) is not null;
+
     static Known? Look(string spoken)
     {
         var f = Words.Fold(spoken);

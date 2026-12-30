@@ -13,8 +13,10 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Ordo.Core.csproj" />
     <PackageReference Include="NAudio.Core" Version="2.2.1" />
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
     <PackageReference Include="System.Speech" Version="10.0.0" />
-    <Compile Include="../App/Native.cs;../App/Keys.cs;../App/Screen.cs;../App/Settings.cs" />
+    <Compile Include="../App/Native.cs;../App/Keys.cs;../App/Screen.cs;../App/Settings.cs;../App/Ears.cs" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

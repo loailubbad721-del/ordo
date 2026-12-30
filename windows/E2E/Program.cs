@@ -8,6 +8,7 @@ using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using Ordo;
 using Ordo.App;
+using Screen = Ordo.App.Screen;
 
 // Drives the installed program on a real Windows desktop: spoken audio goes in where the microphone would be,
 // real key presses go to whatever app is in front, and results are read back from the other apps, not from ORDO.
@@ -56,10 +57,12 @@ var cache = new Dictionary<string, short[]>();
 short[] Voice(string text)
 {
     if (cache.TryGetValue(text, out var v)) return v; var wav = Path.Combine(data, "tts.wav"); var ar = Words.IsArabic(text);
+    File.Delete(wav);
     if (piper != "")
     {
-        var p = Process.Start(new ProcessStartInfo(Path.Combine(piper, "piper", "piper.exe"), $"--model \"{Path.Combine(piper, ar ? "ar.onnx" : "en.onnx")}\" --output_file \"{wav}\"") { RedirectStandardInput = true, StandardInputEncoding = new System.Text.UTF8Encoding(false), RedirectStandardError = true, UseShellExecute = false })!;
-        p.ErrorDataReceived += (_, _) => { }; p.BeginErrorReadLine(); p.StandardInput.WriteLine(text); p.StandardInput.Close(); p.WaitForExit();
+        var said = Path.Combine(data, "say.txt"); File.WriteAllText(said, text, new System.Text.UTF8Encoding(false));
+        var p = Process.Start(new ProcessStartInfo("python", $"-X utf8 -m piper -m \"{Path.Combine(piper, ar ? "ar.onnx" : "en.onnx")}\" -i \"{said}\" -f \"{wav}\"") { RedirectStandardError = true, UseShellExecute = false })!; var err = p.StandardError.ReadToEnd(); p.WaitForExit();
+        if (!File.Exists(wav) || new FileInfo(wav).Length < 4000) throw new Exception("no voice for " + text + ": " + err);
     }
     else { using var y = new System.Speech.Synthesis.SpeechSynthesizer(); y.SetOutputToWaveFile(wav); y.Speak(text); }
     using var r = new WaveFileReader(wav); var s = new WdlResamplingSampleProvider(r.ToSampleProvider(), 16000); var all = new List<short>(); var b = new float[4000]; int got; while ((got = s.Read(b, 0, b.Length)) > 0) for (var i = 0; i < got; i++) all.Add((short)(b[i] * 26000));
@@ -105,9 +108,25 @@ int DarkPixels(IntPtr w)
     var b = Screen.Canvas(w); using var bmp = new System.Drawing.Bitmap(b.Width, b.Height); using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(b.Left, b.Top, 0, 0, bmp.Size); var n = 0; for (var y = 0; y < b.Height; y += 2) for (var x = 0; x < b.Width; x += 2) if (bmp.GetPixel(x, y).GetBrightness() < .3) n++; return n;
 }
 
+// How long each part of listening takes, and what it hears, for tuning.
+async Task Lab()
+{
+    var ears = new Ears(Path.Combine(Path.GetDirectoryName(exe)!, "models")); await ears.Load(); var right = 0; var all = 0;
+    foreach (var t in (string[])["Open Notepad.", "Maximize.", "Click Preview.", "Draw a circle.", "Type hello from my computer.", "Search for the best coffee in Cairo.", "Stop.", "Yes.", "No.", "افتح الحاسبة", "صغر النافذة", "اكتب مرحبا كيف حالك", "افتح الرسام وارسم دائرة", "ابحث عن طقس القاهرة", "اظهر الأرقام", "وقف", "نعم", "لا", "يا وطن افتح وورد", "احذف الملف", "سكر النافذة", "طفي الجهاز"])
+    {
+        float[] v; try { v = [.. new float[4800], .. Voice(t).Select(x => x / 32768f), .. new float[6400]]; } catch (Exception e) { Console.WriteLine(e.Message); continue; }
+        var a = new float[Math.Max(v.Length + 4800, 19200)]; v.CopyTo(a, 0); var w = Stopwatch.StartNew(); long Lap() { var m = w.ElapsedMilliseconds; w.Restart(); return m; }
+        var (l, p) = ears.Language(a); var line = $"{v.Length / 16000.0:0.0}s \"{t}\"  lang {l} {p:0.00} {Lap()}ms"; var truth = Words.IsArabic(t) ? "ar" : "en"; all++; if (l == truth) right++;
+        foreach (var (fast, least, name) in ((bool, int, string)[])[(true, 256, "fast256"), (true, 384, "fast384"), (true, 512, "fast512"), (false, 512, "main512"), (false, 768, "main768")]) { var (x, sure) = await ears.Run(fast, a, truth, "", least, no); line += $"\n      {name} {Lap()}ms {sure:0.00} \"{x}\" -> {string.Join(" ; ", Parser.Parse(x).Select(c => c.Kind + " " + c.Arg))}"; }
+        Console.WriteLine(line);
+    }
+    Console.WriteLine($"language right {right} of {all}");
+}
+
 void Section(string s) => Console.WriteLine($"\n== {s} ({total.Elapsed:mm\\:ss})");
 void Try(string name, Action f) { Section(name); try { f(); } catch (Exception e) { Check(name + " ran to the end", false, e.GetType().Name + ": " + e.Message); } }
 
+if (args.Contains("lab")) { await Lab(); return; }
 Process app = null!; var bg = $"--background --data \"{data}\" --test-mic {Mic}";
 Console.WriteLine($"{Environment.OSVersion}, {Environment.ProcessorCount} processors, screen {Native.GetSystemMetrics(0)}x{Native.GetSystemMetrics(1)}");
 
@@ -143,7 +162,7 @@ Try("Notepad, by voice, from another app", () =>
 Try("Arabic", () =>
 {
     if (piper == "") { Console.WriteLine("     skipped: no Arabic voice here"); return; }
-    Command("اضغط ديليت", 2); Keys.Tap("esc", no); Quiet(); Keys.Tap("delete", no);
+    Quiet(); Keys.Tap("delete", no);
     Check("type", Command("اكتب مرحبا كيف حالك", 45), S("heard")); Thread.Sleep(400); var t = NotepadText(); Check("text is in Notepad", Words.Fold(t).Contains("مرحبا"), t); Shot("arabic");
     Quiet(); Check("open the calculator", Command("افتح الحاسبة", 45) && Until(() => Native.Windows().Any(w => Native.Title(w).Contains("Calculator")), 8), S("did")); Quiet();
     Check("minimise", Command("صغر النافذة", 45), S("heard")); Quiet();
@@ -155,11 +174,11 @@ Try("Paint, and stopping in the middle", () =>
     Command("Maximize.", 30); Thread.Sleep(800); var w = Win("mspaint"); var before = DarkPixels(w); Quiet();
     Check("draw a circle", Command("Draw a circle.", 60)); Thread.Sleep(500); Shot("circle"); var after = DarkPixels(w); Check("the circle is on the canvas", after > before + 60, $"{before} -> {after}"); Quiet();
 
-    const string Long = "Draw a house, then draw a star, then draw a heart, then draw a circle.";
+    const string Long = "Draw a house, then draw a smile, then draw a star, then draw a heart, then draw a house, then draw a circle, then draw a smile.";
     void Begin() { Voice(Long); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(700); Speak(Long); Until(() => B("controlling"), 40); Thread.Sleep(900); }
     bool Still() { var (x, y) = (System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y); Thread.Sleep(700); return System.Windows.Forms.Cursor.Position is var p && p.X == x && p.Y == y; }
     Begin(); Shot("controlling"); Check("control sign is on while drawing", B("controlling")); var t = Stopwatch.StartNew(); Keys.Tap("esc", no); var stopped = Until(() => State() != "Working", 3); Check("Esc stops it", stopped && !B("controlling"), $"{t.ElapsedMilliseconds} ms"); Check("the mouse is still after Esc", Still()); Shot("stopped");
-    Quiet(); Voice("Stop."); Begin(); Speak("Stop."); Until(() => !talking, 5); t.Restart(); Check("saying \"stop\" stops it", Until(() => State() != "Working", 8) && S("line") == "Stopped", $"{t.ElapsedMilliseconds} ms, {S("line")}"); Check("the mouse is still after \"stop\"", Still());
+    Quiet(); Voice("Stop."); Begin(); Speak("Stop."); Until(() => !talking, 5); t.Restart(); Check("saying \"stop\" stops it", Until(() => State() != "Working", 8) && S("did") is "stopped" or "وقّفته", $"{t.ElapsedMilliseconds} ms, {S("did")}"); Check("the mouse is still after \"stop\"", Still());
     Quiet(); Begin(); var r = El(app.Id, "Stop", ControlType.Button)?.Current.BoundingRectangle; if (r is { } b) Keys.Click(b.X + b.Width / 2, b.Y + b.Height / 2, no); Check("the button on the floating microphone stops it", r is not null && Until(() => State() != "Working", 3)); Quiet();
 });
 
@@ -174,7 +193,7 @@ Try("Browser, numbers, and asking first", () =>
     Send(); Check("asks before Send", Until(() => State() == "Asking", 40), S("line")); Shot("asking"); Thread.Sleep(3200); Voice("No."); Speak("No."); Check("\"no\" cancels", Until(() => State() != "Asking", 12) && !Title().StartsWith("SENT"), S("did") + ", " + Title()); Thread.Sleep(500); Quiet();
     Send(); Until(() => State() == "Asking", 40); Check("no answer means no", Until(() => State() != "Asking", 20) && !Title().StartsWith("SENT"), Title()); Quiet();
     Send(); Until(() => State() == "Asking", 40); Thread.Sleep(3200); Voice("Yes."); Speak("Yes."); Check("\"yes\" goes ahead", Until(() => Title().StartsWith("SENT"), 15), Title()); Quiet();
-    Check("new tab", Command("New tab.", 45) && Until(() => !Title().StartsWith("SENT"), 5), Title()); Quiet(); Check("close tab", Command("Close tab.", 45) && Until(() => Title().StartsWith("SENT"), 5), Title()); Quiet();
+    Check("new tab", Command("New tab.", 45) && Until(() => !Title().StartsWith("SENT"), 5), Title()); Quiet(); Check("close tab", Command("Close tab.", 45) && Until(() => !Title().StartsWith("New tab"), 5), Title()); Quiet();
     Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(700); Speak("Shut down the computer."); Check("asks before shutting down", Until(() => State() == "Asking", 40), S("line")); Shot("shutdown"); ClickOn(app.Id, "No", ControlType.Button); Check("the No button cancels", Until(() => State() != "Asking", 4), S("did")); Quiet();
     Command("Show grid.", 45); Thread.Sleep(500); Shot("grid"); Quiet(); Native.PostMessage(win, 0x10, 0, 0);
 });

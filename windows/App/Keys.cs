@@ -23,10 +23,13 @@ public static class Keys
     };
     static readonly HashSet<ushort> Extended = [0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B, 0xAF, 0xAE, 0xAD, 0xB3, 0xB0, 0xB1];
 
+    /// Marks mouse events as ORDO's own, so a click by anyone else can stop it.
+    public static IntPtr Tag = 0x4F52444F;
+
     static ushort Code(string k) => Codes.TryGetValue(k, out var v) ? v : k.Length == 1 ? char.ToUpperInvariant(k[0]) : (ushort)(0x6F + int.Parse(k[1..]));
     static Input K(ushort vk, bool up) => new() { Type = 1, A = new() { K = new() { Vk = vk, Flags = (up ? 2u : 0) | (Extended.Contains(vk) ? 1u : 0) } } };
     static Input U(char c, bool up) => new() { Type = 1, A = new() { K = new() { Scan = c, Flags = 4u | (up ? 2u : 0) } } };
-    static Input M(uint flags, int x = 0, int y = 0, int data = 0) => new() { Type = 0, A = new() { M = new() { X = x, Y = y, Flags = flags, Data = (uint)data } } };
+    static Input M(uint flags, int x = 0, int y = 0, int data = 0) => new() { Type = 0, A = new() { M = new() { X = x, Y = y, Flags = flags, Data = (uint)data, Extra = Tag } } };
     static void Send(params Input[] i)
     {
         if (SendInput((uint)i.Length, i, Marshal.SizeOf<Input>()) != i.Length) throw new InvalidOperationException("Windows refused the input");

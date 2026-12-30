@@ -8,7 +8,7 @@ namespace Ordo.App;
 public sealed class Program : Application
 {
     public bool Quitting { get; private set; }
-    Settings _s = null!; Assistant _a = null!; Tray _tray = null!; Hotkeys _keys = null!; Overlay _overlay = null!; ControlFrame _frame = null!; SettingsWindow? _main; Voice _voice = null!; Apps _apps = null!; bool _hotkeyOk;
+    Settings _s = null!; Assistant _a = null!; Tray _tray = null!; Hotkeys _keys = null!; Overlay _overlay = null!; ControlFrame _frame = null!; TakeOver _grab = null!; SettingsWindow? _main; Voice _voice = null!; Apps _apps = null!; bool _hotkeyOk;
     static string Pipe => "ORDO-" + Environment.UserName;
 
     [STAThread]
@@ -28,16 +28,17 @@ public sealed class Program : Application
 
     static void Send(string c)
     {
-        try { using var p = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut); p.Connect(3000); using var w = new StreamWriter(p) { AutoFlush = true }; w.WriteLine(c); using var r = new StreamReader(p); r.ReadLine(); } catch (Exception e) when (e is IOException or TimeoutException) { }
+        try { using var p = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut); p.Connect(3000); using var w = new StreamWriter(p, leaveOpen: true) { AutoFlush = true }; w.WriteLine(c); using var r = new StreamReader(p, leaveOpen: true); r.ReadLine(); } catch (Exception e) when (e is IOException or TimeoutException) { }
     }
 
     void Begin(bool background, string? data, string? testMic)
     {
         _s = Settings.Load(data); _apps = new(); Task.Run(_apps.Refresh); _voice = new(); var marks = new Marks(); _frame = new();
         var ears = new Ears(Path.Combine(AppContext.BaseDirectory, "models")); _a = new(_s, testMic is null ? new WaveMic() : new PipeMic(testMic), ears, _voice, new Hands(_apps, marks), marks);
+        _grab = new(); _grab.Clicked += () => { if (_a.Controlling) _a.StopAll(); };
         _keys = new(); _keys.Listen += _a.Listen; _keys.Stop += () => _a.StopAll(); Keys.OwnEscape = on => Dispatcher.Invoke(() => _keys.Escape(!on && Busy));
         _tray = new(_s, _a, Open, Quit); _overlay = new(_s, _a); _overlay.Menu += _tray.ShowMenu;
-        _a.Changed += () => { _keys.Escape(Busy); if (_a.Controlling) { if (!_frame.IsVisible) _frame.On(Native.GetForegroundWindow()); } else if (_frame.IsVisible) _frame.Hide(); };
+        _a.Changed += () => { _keys.Escape(Busy); _grab.On(_a.Controlling); if (_a.Controlling) { if (!_frame.IsVisible) _frame.On(Native.GetForegroundWindow()); } else if (_frame.IsVisible) _frame.Hide(); };
         _a.ShowHelp += () => { Open(); _main!.ToExamples(); };
         _hotkeyOk = _keys.Set(_s.Shortcut);
         if (!_hotkeyOk) foreach (var k in SettingsWindow.Shortcuts) if (_keys.Set(k)) { _hotkeyOk = true; _s.Shortcut = k; _s.Save(); _tray.Tell("ORDO", _s.Arabic ? $"الاختصار صار {k} لأن القديم مستخدم ببرنامج تاني." : $"The shortcut is now {k}, because another program uses the old one."); break; }

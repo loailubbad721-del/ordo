@@ -41,6 +41,7 @@ Filename: "{app}\ORDO.exe"; Description: "{cm:LaunchProgram,ORDO}"; Flags: nowai
 
 [UninstallRun]
 Filename: "{app}\ORDO.exe"; Parameters: "--quit"; RunOnceId: "quit"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM ORDO.exe"; Flags: runhidden; RunOnceId: "kill"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\ORDO"
@@ -55,6 +56,8 @@ begin
   if FileExists(ExpandConstant('{app}\ORDO.exe')) then begin
     Exec(ExpandConstant('{app}\ORDO.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
     Sleep(1500);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ORDO.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(300);
   end;
   Result := '';
 end;

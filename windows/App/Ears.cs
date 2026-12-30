@@ -27,6 +27,12 @@ public sealed class Ears(string models)
         var a = new float[Math.Max(audio.Length + 4800, 19200)]; var gain = Math.Min(8f, .7f / Math.Max(.02f, audio.Max(Math.Abs)));
         for (var i = 0; i < audio.Length; i++) a[i] = audio[i] * gain; return a;
     }
+    /// Under 0.7 s of voice: too little to give hints with, or a hint comes back instead of what was said.
+    static bool Brief(float[] a)
+    {
+        var e = Enumerable.Range(0, a.Length / 320).Select(i => { double s = 0; for (var j = 0; j < 320; j++) s += a[i * 320 + j] * a[i * 320 + j]; return Math.Sqrt(s / 320); }).ToArray(); if (e.Length == 0) return true;
+        var bar = e.Max() * .12; int from = Array.FindIndex(e, x => x > bar), to = Array.FindLastIndex(e, x => x > bar); return (to - from) * 20 < 700;
+    }
     /// The encoder only looks at the seconds there are, not at a full half minute.
     static int Context(float[] a, int least) => Math.Clamp((int)(a.Length / 16000.0 * 50) + 96, least, 1500);
 
@@ -35,7 +41,8 @@ public sealed class Ears(string models)
 
     static async Task<(string text, float sure)> Read(WhisperProcessor p, float[] a, CancellationToken ct)
     {
-        var text = ""; var sure = 0f; await foreach (var s in p.ProcessAsync(a, ct)) if (s.NoSpeechProbability < .85f) { text += s.Text; sure = s.Probability; }
+        var text = ""; var sure = 0f; ct.ThrowIfCancellationRequested(); await foreach (var s in p.ProcessAsync(a, CancellationToken.None))      // a reading takes a second or two and is let finish: breaking one off isn't safe
+             if (s.NoSpeechProbability < .85f) { text += s.Text; sure = s.Probability; }
         return (text.Trim(), sure);
     }
 
@@ -60,7 +67,7 @@ public sealed class Ears(string models)
                 var a = Level(audio); string quick, lang = speech;
                 if (speech == "auto") (quick, lang) = await Quick(a, plain, ct); else quick = (await Run(true, a, lang, "", 384, ct)).text;
                 ct.ThrowIfCancellationRequested(); if (plain(quick)) return quick;
-                var full = (await Run(false, a, lang, lang == "ar" ? HintAr : Hint, 512, ct)).text;
+                var full = (await Run(false, a, lang, Brief(audio) ? "" : lang == "ar" ? HintAr : Hint, 512, ct)).text;
                 return lang == "ar" && !Parser.SameSound(full, quick) ? quick : full;                // short unclear sounds can come back as one of the hints
             }, ct);
         }

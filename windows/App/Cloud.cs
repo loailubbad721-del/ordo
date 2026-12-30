@@ -72,6 +72,14 @@ public sealed class Cloud(Settings s, string? server)
         catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !ct.IsCancellationRequested)) { throw new Refused("offline", new("ما في اتصال بجوجل. بكمّل بالوضع العادي.", "I can't reach Google. I'm using the basic mode.")); }
     }
 
+    long _warm;
+    /// Opens the connection while the person is still speaking, so the request itself doesn't wait for it. Carries no data.
+    public void Warm()
+    {
+        if (!On || Environment.TickCount64 - _warm < 50000 && _warm != 0) return; _warm = Environment.TickCount64;
+        _ = Task.Run(async () => { try { using var r = await _http.GetAsync(_base + "/"); } catch { } });
+    }
+
     /// Hears the answer to a confirmation. Only a clear yes counts as one.
     public async Task<bool?> Agreed(float[] audio, string question, CancellationToken ct)
     {
@@ -90,9 +98,9 @@ public sealed class Cloud(Settings s, string? server)
     {
         foreach (var old in t.Turns.OfType<JsonObject>()) if (old["parts"] is JsonArray p) for (var i = p.Count - 1; i >= 0; i--) if (p[i]?["inlineData"]?["mimeType"]?.GetValue<string>() == "image/jpeg") p.RemoveAt(i);      // only the newest picture matters
         t.Turns.Add(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray([.. parts]) });
-        for (var tries = 0; ; tries++)
+        int moves = 0, unread = 0; for (var tries = 0; ; tries++)
         {
-            var config = new JsonObject { ["temperature"] = .2, ["maxOutputTokens"] = 6000, ["responseMimeType"] = "application/json" }; if (_simpler < 2) config["responseJsonSchema"] = JsonSerializer.SerializeToNode(Mind.Schema); if (_simpler < 1) config["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "LOW" };
+            var config = new JsonObject { ["temperature"] = .2, ["maxOutputTokens"] = 6000, ["responseMimeType"] = "application/json" }; if (_simpler < 3) config["responseJsonSchema"] = JsonSerializer.SerializeToNode(Mind.Schema); if (_simpler < 2) config["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = _simpler < 1 && t.Turns.Count == 1 ? "MINIMAL" : "LOW" };      // a quick first answer; more care once there is something to check
             var body = new JsonObject { ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(Text(Mind.Rules)) }, ["contents"] = t.Turns.DeepClone(), ["generationConfig"] = config };
             using var q = new HttpRequestMessage(HttpMethod.Post, $"{_base}/v1beta/models/{Models[_model]}:generateContent") { Content = new StringContent(body.ToJsonString(Plain), Encoding.UTF8, "application/json") }; q.Headers.Add("x-goog-api-key", key ?? Unlock(s.SmartKey));
             using var r = await Post(q, ct); var back = await r.Content.ReadAsStringAsync(ct);
@@ -100,11 +108,11 @@ public sealed class Cloud(Settings s, string? server)
             {
                 var c = JsonNode.Parse(back)?["candidates"]?[0]?["content"]; var text = c?["parts"] is JsonArray ps ? string.Concat(ps.Where(p => p?["thought"]?.GetValue<bool>() != true).Select(p => p?["text"]?.GetValue<string>())) : "";
                 if (Mind.Read(text) is { } plan) { t.Turns.Add(c!.DeepClone()); return plan; }
-                Settings.Log("smart: unreadable answer, finish " + JsonNode.Parse(back)?["candidates"]?[0]?["finishReason"]); if (tries < 1) continue; throw new Refused("answer", new("ما وصلني جواب واضح. جرّب كمان مرة.", "I didn't get a clear answer. Please try again."));
+                Settings.Log("smart: unreadable answer, finish " + JsonNode.Parse(back)?["candidates"]?[0]?["finishReason"]); if (unread++ < 1) continue; throw new Refused("answer", new("ما وصلني جواب واضح. جرّب كمان مرة.", "I didn't get a clear answer. Please try again."));
             }
             Settings.Log($"smart: {(int)r.StatusCode} from {Models[_model]}: {(back.Length > 400 ? back[..400] : back).ReplaceLineEndings(" ")}");
-            if (r.StatusCode == HttpStatusCode.BadRequest && _simpler < 2 && !back.Contains("API key") && !back.Contains("API_KEY") && !back.Contains("location")) { _simpler++; continue; }      // a model that doesn't know an option still gets the instructions
-            if ((int)r.StatusCode is 404 or 429 or 500 or 503 && tries < Models.Length) { _model = (_model + 1) % Models.Length; continue; }
+            if (r.StatusCode == HttpStatusCode.BadRequest && _simpler < 3 && !back.Contains("API key") && !back.Contains("API_KEY") && !back.Contains("location")) { _simpler++; continue; }      // a model that doesn't know an option still gets the instructions
+            if ((int)r.StatusCode is 404 or 429 or 500 or 503 && moves++ < Models.Length) { _model = (_model + 1) % Models.Length; continue; }
             throw Why(r.StatusCode, back);
         }
     }

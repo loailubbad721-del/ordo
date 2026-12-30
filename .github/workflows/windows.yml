@@ -56,7 +56,7 @@ jobs:
     needs: build
     strategy: { fail-fast: false, matrix: { what: [voice, lab] } }
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/download-artifact@v4
@@ -103,6 +103,7 @@ jobs:
               print("SHOT", os.path.basename(f)); [print("~" + s[i:i+4000]) for i in range(0, len(s), 4000)]
       - name: Uninstall
         if: always()
+        timeout-minutes: 3
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\ORDO\unins000.exe" "/VERYSILENT" -Wait; Start-Sleep 4
           if (Test-Path "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe") { throw "still installed" }

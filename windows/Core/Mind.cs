@@ -30,10 +30,14 @@ public static class Mind
 
         Answer only with the JSON object.
         heard: what the person said, word for word, in the language they spoke.
-        for_me: false if the recording is background talk, a TV, noise, or people talking to each other. Otherwise true. If the person complains to you, that is for you.
+        The recording can hold several requests, and later recordings continue the same conversation: use the earlier requests to know what "it", "that" or "another one" means.
+        for_me: false if the recording is background talk, a TV, music, noise, or people talking to each other. Otherwise true. If the person complains to you, that is for you.
         reply: one short, natural sentence in the person's own dialect or language, to be spoken aloud. Say what you did or found, or answer their question. Use "" while more is true. Never claim something worked before you have seen it.
         steps: what to do now, in order.
         more: true if you need to see the result before you can go on or confirm that it worked; you will then be shown the screen again. Otherwise false. For simple things that can't go wrong, such as opening an app or typing, use false.
+
+        Do everything that was asked, to the end. If a request has several parts ("open YouTube and play a song"), opening the first thing is not the end: keep more true and go on until the last part is visibly done.
+        Fill small gaps with sensible choices instead of asking: "play a Fairuz song" means pick a well-known one and start it.
 
         Steps, field "do":
         open_app (text: the app's English name), switch_to, close (text: app name, or "" for the front window), minimize, maximize, restore, snap_left, snap_right, show_desktop,

@@ -22,7 +22,7 @@ public static class Parser
     static readonly int Longest = Rules.Max(r => r.Phrase.Length);
 
     static readonly HashSet<string> Filler = [.. "now please the app application window screen computer pc it this my page الان هلا هلق لو سمحت البرنامج التطبيق النافذه الشاشه الجهاز الكمبيوتر الصفحه هاي هاد هذا هذه".Split(' ')];
-    static readonly string[] Polite = ["please", "can you", "could you", "would you", "i want you to", "lets", "ok", "okay", "لو سمحت", "من فضلك", "ممكن", "بدي", "بدي اياك", "يلا", "طيب"];
+    static readonly string[] Polite = ["please", "can you", "could you", "would you", "i want you to", "lets", "ok", "okay", "لو سمحت", "من فضلك", "ممكن", "بدي", "بدي اياك", "بدي منك", "يلا", "طيب", "طب", "يا ريت", "ياريت", "بليز", "فيك", "فيكي", "بتقدر", "بتقدري", "تقدر", "خلينا", "هلا", "هلق", "كمان"];
     static readonly string[] Then = ["ثم", "وبعدين", "بعدين", "وبعدها", "بعدها", "وبعد هيك", "and then", "then", "after that"];
 
     static List<Rule> Build()
@@ -84,7 +84,21 @@ public static class Parser
     sealed record Tok(string Raw, string Fold);
 
     static List<Tok> Tokens(string text) =>
-        [.. text.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).Select(w => new Tok(w, Words.Fold(w))).Where(t => t.Fold.Length > 0)];
+        [.. text.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).Select(w => new Tok(w, Root(Words.Fold(w)))).Where(t => t.Fold.Length > 0)];
+
+    static readonly HashSet<string> Roots = [.. Rules.Where(r => r.Phrase.Length == 1 && r.Phrase[0].Length > 2 && Words.IsArabic(r.Phrase[0])).Select(r => r.Phrase[0]), "حط", "سمع"];
+    /// Everyday forms of a verb: "تفتحلي", "شغللي" and "وتبحث" are "افتح", "شغل" and "وابحث". Only used to recognise commands; what is typed keeps its spelling.
+    static string Root(string w)
+    {
+        if (w.Length < 4 || Roots.Contains(w)) return w;
+        if (w[0] == 'و' && Root(w[1..]) is var r && Roots.Contains(r)) return "و" + r;
+        foreach (var x in w.EndsWith("لي") || w.EndsWith("لنا") ? (string[])[w, w[..w.LastIndexOf('ل')]] : [w])
+        {
+            if (Roots.Contains(x)) return x;
+            if (x.Length > 3 && x[0] is 'ت') { if (Roots.Contains("ا" + x[1..])) return "ا" + x[1..]; if (Roots.Contains(x[1..])) return x[1..]; }
+        }
+        return w;
+    }
 
     static bool Starts(List<Tok> t, int at, string[] phrase)
     {
@@ -187,6 +201,7 @@ public static class Parser
     {
         if (Words.Number(Join(t)) is int bare) return new(Kind.Number, "", bare);
         if (t.Count > 1 && NumberWords.Contains(t[0].Fold) && Words.Number(Join(t.Skip(1))) is int named) return new(Kind.Number, "", named);
+        if (Play(t) is { } play) return play;
         foreach (var r in Rules)
         {
             if (!Starts(t, 0, r.Phrase)) continue;
@@ -196,7 +211,22 @@ public static class Parser
             if (left.Count == 0) return new(r.Kind, r.Fixed);
             if (r.Kind is Kind.ScrollDown or Kind.ScrollUp && Words.Number(Join(left.Where(x => x.Fold is not ("times" or "مرات" or "مره")))) is int n) return new(r.Kind, "", Math.Clamp(n, 1, 30));
         }
-        return null;
+        return t.Count > 1 && t[^1].Fold is "شوي" or "شويه" or "كمان" or "هلا" or "هلق" ? Single(t[..^1]) : null;
+    }
+
+    static readonly string[] OnYouTube = ["على يوتيوب", "ع يوتيوب", "ع اليوتيوب", "على اليوتيوب", "عاليوتيوب", "باليوتيوب", "بيوتيوب", "في يوتيوب", "من يوتيوب", "on youtube", "in youtube", "from youtube"];
+    static readonly HashSet<string> Media = [.. "اغنيه اغاني اغنيات فيديو فيديوهات موسيقى مقطع كليب فيلم مسلسل حلقه سوره قران نشيد بودكاست song songs video videos music".Split(' ')];
+
+    /// "شغللي أغنية لفيروز", "حطلي فيروز على يوتيوب", "play Fairuz": looks it up on YouTube.
+    static Command? Play(List<Tok> t)
+    {
+        if (t.Count < 2) return null; var verb = t[0].Fold; var rest = t[1..]; var there = false;
+        foreach (var p in OnYouTube) { var w = Words.Fold(p).Split(' '); if (rest.Count > w.Length && Starts(rest, rest.Count - w.Length, w)) { rest = rest[..^w.Length]; there = true; break; } }
+        var play = verb is "play" or "شغل" or "حط" or "سمع" or "اسمع" or "سمعني"; var find = verb is "ابحث" or "دور" or "search" or "find" or "افتح" or "open";
+        if (find && there && rest.Count > 1 && rest[0].Fold is "عن" or "على" or "for") rest = rest[1..];
+        if (!(there && (play || find)) && !(play && (verb == "play" || Media.Contains(rest[0].Fold)))) return null;
+        if (rest.All(x => Filler.Contains(x.Fold) || x.Fold is "music" or "video" or "song" or "موسيقى" or "فيديو" or "اغنيه")) return null;      // "play music" is the play button
+        return new(Kind.Site, "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(Trim(Join(rest))));
     }
 
     static readonly string[] NumberWords = ["number", "رقم", "الرقم"];
@@ -220,6 +250,7 @@ public static class Parser
                 if (fold.Length == 0) return null;
                 if (Sites.Find(fold) is string site) return new(Kind.Site, site);
                 return new(k, StripArticle(arg));
+            case Kind.SwitchTo when Sites.Find(fold) is string place: return new(Kind.Site, place);
             case Kind.Site: return fold.Length == 0 ? null : new(k, Sites.Find(fold) ?? Sites.Guess(arg));
             default: return fold.Length == 0 ? null : new(k, StripArticle(arg));
         }

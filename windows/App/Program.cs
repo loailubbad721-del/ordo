@@ -40,6 +40,7 @@ public sealed class Program : Application
         _tray = new(_s, _a, Open, Quit); _overlay = new(_s, _a); _overlay.Menu += _tray.ShowMenu;
         _a.Changed += () => { _keys.Escape(Busy); _grab.On(_a.Controlling); if (_a.Controlling) { if (!_frame.IsVisible) _frame.On(Native.GetForegroundWindow()); } else if (_frame.IsVisible) _frame.Hide(); };
         _a.ShowHelp += () => { Open(); _main!.ToExamples(); };
+        var hinted = false; _a.Limited += () => { if (hinted || _s.SmartKey.Length > 0) return; hinted = true; _tray.Tell("ORDO", _s.Arabic ? "الوضع العادي بيعرف أوامر محدودة. شغّل الوضع الذكي من شاشة ORDO عشان يفهم كلامك العادي." : "The basic mode knows a fixed set of commands. Turn on smart mode in the ORDO window to talk normally."); };
         _hotkeyOk = _keys.Set(_s.Shortcut);
         if (!_hotkeyOk) foreach (var k in SettingsWindow.Shortcuts) if (_keys.Set(k)) { _hotkeyOk = true; _s.Shortcut = k; _s.Save(); _tray.Tell("ORDO", _s.Arabic ? $"الاختصار صار {k} لأن القديم مستخدم ببرنامج تاني." : $"The shortcut is now {k}, because another program uses the old one."); break; }
         Task.Run(Serve); _a.Start(); if (!background) Open();
@@ -71,6 +72,7 @@ public sealed class Program : Application
                 await w.WriteLineAsync(back);
             }
             catch (IOException) { }
+            catch (Exception e) { Settings.Log("orders: " + e); await Task.Delay(200); }
     }
 
     string Status() => JsonSerializer.Serialize(new

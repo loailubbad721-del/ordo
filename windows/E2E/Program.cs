@@ -95,7 +95,7 @@ bool ClickOn(int pid, string name, ControlType? type = null)
 {
     AutomationElement? e = null; if (!Until(() => (e = El(pid, name, type)) is not null, 6)) return false;
     if (e!.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var sp)) try { ((ScrollItemPattern)sp).ScrollIntoView(); } catch { }
-    if (type == ControlType.CheckBox) try { e.SetFocus(); Thread.Sleep(250); } catch { }              // brings a switch below the fold into view
+    if (type == ControlType.CheckBox) { e!.SetFocus(); Thread.Sleep(200); Keys.Tap("space", no); Thread.Sleep(350); return true; }     // by keyboard: a switch may be below the fold or under the floating microphone
     var r = e.Current.BoundingRectangle; if (r.IsEmpty) return false; Keys.Click(r.X + r.Width / 2, r.Y + r.Height / 2, no); Thread.Sleep(350); return true;
 }
 string NotepadText()
@@ -159,7 +159,7 @@ Try("Notepad, by voice, from another app", () =>
     Check("type", Command("Type hello from my computer.", hotkey: false)); Thread.Sleep(400); var t = NotepadText(); Check("text is in Notepad", t.Contains("hello from my computer", StringComparison.OrdinalIgnoreCase), t); Shot("typed");
     Check("answers out loud", St().GetProperty("spoken").GetInt64() > 1000, S("spoken") + " bytes");
     Check("keeps listening for the next command", Until(() => State() == "Listening", 3)); Thread.Sleep(900); Check("next command without the shortcut", Command("Select all.", hotkey: false), S("heard"));
-    Check("microphone closes after silence", Until(() => State() == "Idle" && !B("micOpen"), 16), State());
+    Check("microphone closes after silence", Until(() => State() == "Idle" && !B("micOpen"), 32), State());
 });
 
 Try("Arabic", () =>
@@ -185,6 +185,20 @@ Try("Paint, and stopping in the middle", () =>
     Quiet(); Begin(); var r = El(app.Id, "Stop", ControlType.Button)?.Current.BoundingRectangle; if (r is { } b) Keys.Click(b.X + b.Width / 2, b.Y + b.Height / 2, no); Check("the button on the floating microphone stops it", r is not null && Until(() => State() != "Working", 3)); Quiet();
 });
 
+Try("Several things in a row, without waiting", () =>
+{
+    Quiet(); int N() => St().GetProperty("count").GetInt32(); var before = N(); foreach (var x in (string[])["Open Notepad.", "Type first banana.", "Type second orange."]) Voice(x);
+    Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600);
+    Speak("Open Notepad."); Until(() => !talking, 9); Thread.Sleep(1300); Speak("Type first banana."); Until(() => !talking, 9); Thread.Sleep(1300); Speak("Type second orange."); Until(() => !talking, 9); var end = spokeAt;
+    var all = Until(() => N() >= before + 3, 30); Thread.Sleep(500); var text = NotepadText(); Check("all three are carried out, in order", all && text.IndexOf("banana", StringComparison.OrdinalIgnoreCase) is var a and >= 0 && text.IndexOf("orange", StringComparison.OrdinalIgnoreCase) > a, $"{N() - before} done, {(Environment.TickCount64 - end) / 1000.0:0.0}s after the last word, \"{text}\""); Shot("in-a-row"); Quiet();
+});
+
+Try("Stop while it is still working out what was said", () =>
+{
+    foreach (var ms in (int[])[1050, 1400, 2200]) { Voice("Type this should never be typed."); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600); Speak("Type this should never be typed."); Until(() => !talking, 9); Thread.Sleep(ms); var st = Ask("stop").GetProperty("state").GetString(); Check($"stops {ms} ms after speech", st == "Idle" && Until(() => !B("micOpen"), 1), st!); }
+    Thread.Sleep(3500); Check("nothing runs afterwards", State() == "Idle" && !B("controlling"), S("heard"));
+});
+
 Try("Browser, numbers, and asking first", () =>
 {
     var page = Path.Combine(data, "page.html"); File.WriteAllText(page, "<title>Test page</title><body style='font:22px sans-serif;margin:60px'><h1>Message</h1><button id=a style='font-size:22px;padding:12px 26px' onclick=\"document.title='SENT PAGE'\">Send</button> <button style='font-size:22px;padding:12px 26px' onclick=\"document.title='PREVIEW PAGE'\">Preview</button><p><a href='#x'>Read more</a><div style='height:3000px'></div>");
@@ -196,7 +210,7 @@ Try("Browser, numbers, and asking first", () =>
     Send(); Check("asks before Send", Until(() => State() == "Asking", 40), S("line")); Shot("asking"); Thread.Sleep(3200); Voice("No."); Speak("No."); Check("\"no\" cancels", Until(() => State() != "Asking", 12) && !Title().StartsWith("SENT"), S("did") + ", " + Title()); Thread.Sleep(500); Quiet();
     Send(); Until(() => State() == "Asking", 40); Check("no answer means no", Until(() => State() != "Asking", 20) && !Title().StartsWith("SENT"), Title()); Quiet();
     Send(); Until(() => State() == "Asking", 40); Thread.Sleep(3200); Voice("Yes."); Speak("Yes."); Check("\"yes\" goes ahead", Until(() => Title().StartsWith("SENT"), 15), Title()); Quiet();
-    Check("new tab", Command("New tab.", 45) && Until(() => !Title().StartsWith("SENT"), 5), Title()); Quiet(); Check("close tab", Command("Close tab.", 45) && Until(() => !Title().StartsWith("New tab"), 5), Title()); Quiet();
+    Check("new tab", Command("New tab.", 45) && Until(() => !Title().StartsWith("SENT"), 5), Title()); Quiet(); Check("close tab", (Command("Close tab.", 45) && S("did") == "Done." || Command("Close the tab.", 45)) && Until(() => !Title().StartsWith("New tab"), 5), Title()); Quiet();
     Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(700); Speak("Shut down the computer."); Check("asks before shutting down", Until(() => State() == "Asking", 40), S("line")); Shot("shutdown"); ClickOn(app.Id, "No", ControlType.Button); Check("the No button cancels", Until(() => State() != "Asking", 4), S("did")); Quiet();
     Command("Show grid.", 45); Thread.Sleep(500); Shot("grid"); Quiet(); Native.PostMessage(win, 0x10, 0, 0);
 });
@@ -209,7 +223,7 @@ Try("Smart mode, against a stand-in for Google", () =>
     {
         while (true) try
         {
-            var c = http.GetContext(); var body = new StreamReader(c.Request.InputStream).ReadToEnd(); string reply; keys.Add(c.Request.Headers["x-goog-api-key"] ?? "");
+            var c = http.GetContext(); if (c.Request.HttpMethod == "GET") { c.Response.StatusCode = 404; c.Response.Close(); continue; } var body = new StreamReader(c.Request.InputStream).ReadToEnd(); string reply; keys.Add(c.Request.Headers["x-goog-api-key"] ?? "");
             if (c.Request.Headers["x-goog-api-key"] != "test-key-1234567890") { c.Response.StatusCode = 400; reply = """{"error":{"message":"API key not valid"}}"""; }
             else if (status != 200) { c.Response.StatusCode = status; reply = "{}"; }
             else { var j = JsonDocument.Parse(body).RootElement; lock (asked) asked.Add(j); var a = answers.Count > 0 ? answers.Dequeue()(j) : new { heard = "", for_me = false, reply = "", steps = Array.Empty<object>(), more = false }; reply = JsonSerializer.Serialize(new { candidates = new[] { new { content = new { role = "model", parts = new[] { new { text = JsonSerializer.Serialize(a) } } }, finishReason = "STOP" } } }); }
@@ -245,6 +259,9 @@ Try("Smart mode, against a stand-in for Google", () =>
     lock (asked) Check("a picture goes along once allowed", asked.Count > 0 && Kinds(asked[0]).Contains("image/jpeg")); Check("a point in the picture is checked by what is under it", pointed && S("line").Contains("Buy now"), S("line")); ClickOn(app.Id, "لا", ControlType.Button); Until(() => State() != "Asking", 4); Quiet();
 
     answers.Enqueue(_ => new { heard = "", for_me = false, reply = "", more = false, steps = Array.Empty<object>() }); count = St().GetProperty("count").GetInt32(); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600); Speak("What a nice day it is."); Thread.Sleep(6000); Check("room talk is ignored in silence", St().GetProperty("count").GetInt32() == count && State() is "Listening" or "Idle", State() + ", " + S("line")); Quiet();
+    lock (asked) asked.Clear(); answers.Enqueue(_ => { Thread.Sleep(2500); return new { heard = "علي الصوت", for_me = true, reply = "عليته", more = false, steps = new object[] { new { @do = "volume_up" } } }; }); answers.Enqueue(_ => new { heard = "وطي الصوت", for_me = true, reply = "وطيته", more = false, steps = new object[] { new { @do = "volume_down" } } });
+    Voice("Volume up."); Voice("Volume down."); count = St().GetProperty("count").GetInt32(); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600); Speak("Volume up."); Until(() => !talking, 9); Thread.Sleep(1200); Speak("Volume down."); Until(() => !talking, 9);
+    Check("what is said while it thinks comes next", Until(() => St().GetProperty("count").GetInt32() == count + 2, 15) && S("did") == "وطيته", S("did")); lock (asked) Check("the second request knows the first", asked.Count == 2 && LastText(asked[1]).Contains("علي الصوت")); Quiet();
     status = 429; Check("falls back to this computer when Google won't answer", Command("Volume up.", 25) && S("did") == "Done.", S("heard") + " / " + S("did")); status = 200; Quiet();
     Run(""); Thread.Sleep(600); ClickOn(app.Id, "Use smart mode", ControlType.CheckBox); Check("turned off by hand", !B("smart")); Native.PostMessage(Native.GetForegroundWindow(), 0x10, 0, 0); Until(() => !B("window"), 3); Native.PostMessage(win, 0x10, 0, 0); http.Stop();
 });

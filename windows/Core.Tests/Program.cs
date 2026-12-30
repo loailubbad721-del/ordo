@@ -74,6 +74,11 @@ Is("plan, fenced", P("```json\n{\"heard\":\"\",\"for_me\":false,\"reply\":\"\",\
 Is("schema", System.Text.Json.JsonSerializer.Serialize(Mind.Schema).Contains("\"for_me\"").ToString(), "True");
 Is("path", Shapes.Strokes("path:0,0 500,1000;0,0 1000,1000 5,5").Length.ToString(), "2"); Is("path, bad", Shapes.Strokes("path:a,b").Length.ToString(), "0");
 Is("guard ctrl+enter", Guard.Question(new(Kind.Press, "ctrl+enter"), new("chrome"))?.En ?? "-", "Send it?"); Is("guard enter in web chat", Guard.Question(new(Kind.Press, "enter"), new("chrome", "", false, "(3) WhatsApp - Google Chrome"))?.En ?? "-", "Send it?");
+string Said(string x) => string.Join(" ; ", Parser.Parse(x).Select(c => c.Kind + "(" + Uri.UnescapeDataString(c.Arg).Replace("https://www.youtube.com/results?search_query=", "yt:") + ")"));
+foreach (var (x, want) in ((string, string)[])[
+    ("بدي تفتحلي جوجل وتبحث عن مطاعم", "Site(https://www.google.com) ; Search(مطاعم)"), ("افتح يوتيوب وشغللي أغنية لفيروز", "Site(https://www.youtube.com) ; Site(yt:أغنية لفيروز)"), ("ممكن تفتح الواتساب", "Open(الواتساب)"), ("حطلي فيروز على يوتيوب", "Site(yt:فيروز)"),
+    ("ابحثلي عن طقس برلين", "Search(طقس برلين)"), ("Open YouTube and play Fairuz", "Site(https://www.youtube.com) ; Site(yt:Fairuz)"), ("علي الصوت شوي", "VolumeUp()"), ("افتح كروم وروح على فيسبوك", "Open(كروم) ; Site(https://www.facebook.com)"), ("ابحث عن وصفة مقلوبة على يوتيوب", "Site(yt:وصفة مقلوبة)"),
+    ("شغل الموسيقى", "PlayPause()"), ("play music", "PlayPause()"), ("شغل وورد", "Open(وورد)"), ("شغل يوتيوب", "Site(https://www.youtube.com)"), ("اكتب ممكن تفتحلي الباب شوي", "Type(ممكن تفتحلي الباب شوي)"), ("اكتبلي تحياتي", "Type(تحياتي)"), ("كيف حالك اليوم", ""), ("تعبت من الشغل", ""), ("نعم", "Yes()"), ("تمام", "Yes()")]) Is("everyday: " + x, Said(x), want);
 foreach (var s in "circle square rectangle triangle line star heart house smile".Split(' ')) Is("shape " + s, Shapes.Strokes(s).SelectMany(x => x).All(p => p.X is >= -.01 and <= 1.03 && p.Y is >= -.01 and <= 1.03).ToString(), "True");
 
 Console.WriteLine($"{ok} passed, {bad} failed"); return bad == 0 ? 0 : 1;

@@ -21,13 +21,18 @@ public partial class SettingsWindow : Window
         Switch(Perms, T("التحكم بالكمبيوتر", "Computer control"), T("يستخدم الماوس والكيبورد ويفتح البرامج لما تطلب.", "Uses the mouse and keyboard and opens programs when you ask."), () => S.Control, v => A.Allow(control: v));
 
         SmartTitle.Text = T("الوضع الذكي", "Smart mode");
-        var note = new TextBlock { Foreground = (Brush)FindResource("Grey"), FontSize = 12.5, Margin = new(0, 12, 0, 10), Text = T("بيفهم الكلام العادي وبينفّذ طلبات من كذا خطوة، عن طريق Gemini من جوجل. تسجيل أوامرك وأسماء النوافذ والأزرار اللي قدامك بتنبعت لجوجل، وبالخطة المجانية ممكن تستخدمها لتحسين خدماتها.", "Understands everyday speech and carries out requests with several steps, using Google's Gemini. Recordings of your commands and the names of windows and buttons in front of you are sent to Google, which may use them to improve its services on the free plan.") };
+        var note = new TextBlock { Foreground = (Brush)FindResource("Grey"), FontSize = 12.5, Margin = new(0, 12, 0, 10), Text = T("بيفهم الكلام العادي وبينفّذ طلبات من كذا خطوة، عن طريق Gemini من جوجل. اللي بتحكيه وهو عم يسمع، وأسماء النوافذ والأزرار اللي قدامك، بينبعتوا لجوجل، وبالخطة المجانية ممكن تستخدمهم لتحسين خدماتها.", "Understands everyday speech and carries out requests with several steps, using Google's Gemini. What is said while it listens and the names of windows and buttons in front of you are sent to Google, which may use them to improve its services on the free plan.") };
         Smarts.Children.Add(note);
         var key = new PasswordBox { Width = 230, Padding = new(10, 7, 10, 7), Background = new SolidColorBrush(Color.FromRgb(38, 38, 42)), Foreground = Brushes.White, CaretBrush = Brushes.White, BorderThickness = new(0), FlowDirection = FlowDirection.LeftToRight };
         var use = new Button { Content = T("تشغيل", "Turn on"), Style = (Style)FindResource("White"), Margin = new(8, 0, 0, 0), Padding = new(14, 7, 14, 7) }; var pair = new StackPanel { Orientation = Orientation.Horizontal }; pair.Children.Add(key); pair.Children.Add(use);
         Row(Smarts, T("المفتاح", "Key"), pair); System.Windows.Automation.AutomationProperties.SetName(key, T("مفتاح الوضع الذكي", "Smart mode key"));
-        var get = new Button { Content = T("خد مفتاح مجاني من جوجل", "Get a free key from Google"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new(14, 7, 14, 7), Margin = new(0, 0, 0, 10) }; get.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true })?.Dispose(); Smarts.Children.Add(get);
+        var get = new Button { Content = T("خد مفتاح مجاني من جوجل", "Get a free key from Google"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new(14, 7, 14, 7), Margin = new(0, 0, 0, 10) }; var wanted = false; get.Click += (_, _) => { wanted = true; System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true })?.Dispose(); }; Smarts.Children.Add(get);
         var state = new TextBlock { Margin = new(0, 0, 0, 10), Visibility = Visibility.Collapsed }; Smarts.Children.Add(state); void Tell(string t) { state.Text = t; state.Visibility = Visibility.Visible; }
+        Activated += (_, _) =>                                                            // back from Google with a copied key: put it in the box
+        {
+            if (!wanted || key.Password.Length > 0) return; string c; try { c = Clipboard.GetText().Trim(); } catch (System.Runtime.InteropServices.ExternalException) { return; }
+            if (System.Text.RegularExpressions.Regex.IsMatch(c, @"^(AIza[\w-]{30,50}|AQ\.[\w.-]{20,200})$")) { wanted = false; key.Password = c; Tell(T("لقيت المفتاح اللي نسخته. اضغط تشغيل.", "Found the key you copied. Press Turn on.")); }
+        };
         use.Click += async (_, _) =>
         {
             var k = key.Password.Trim(); if (k.Length < 10) { Tell(T("الصق المفتاح هون أول.", "Paste the key here first.")); return; }

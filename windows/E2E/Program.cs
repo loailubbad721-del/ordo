@@ -95,6 +95,7 @@ bool ClickOn(int pid, string name, ControlType? type = null)
 {
     AutomationElement? e = null; if (!Until(() => (e = El(pid, name, type)) is not null, 6)) return false;
     if (e!.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var sp)) try { ((ScrollItemPattern)sp).ScrollIntoView(); } catch { }
+    if (type == ControlType.CheckBox) try { e.SetFocus(); Thread.Sleep(250); } catch { }              // brings a switch below the fold into view
     var r = e.Current.BoundingRectangle; if (r.IsEmpty) return false; Keys.Click(r.X + r.Width / 2, r.Y + r.Height / 2, no); Thread.Sleep(350); return true;
 }
 string NotepadText()
@@ -117,9 +118,9 @@ async Task Lab()
         float[] v; try { v = [.. new float[4800], .. Voice(t).Select(x => x / 32768f), .. new float[6400]]; } catch (Exception e) { Console.WriteLine(e.Message); continue; }
         var a = new float[Math.Max(v.Length + 4800, 19200)]; v.CopyTo(a, 0); var w = Stopwatch.StartNew(); long Lap() { var m = w.ElapsedMilliseconds; w.Restart(); return m; }
         var truth = Words.IsArabic(t) ? "ar" : "en"; all++; string Meaning(string x) { var c = Parser.Parse(x); var near = ""; if (c.Count == 0) { (c, near) = Parser.Near(x); near = near == "" ? "" : "~"; } return near + string.Join(" ; ", c.Select(k => k.Kind + " " + k.Arg)); }
-        var (q, l, p) = await ears.Quick(a, no); var line = $"{v.Length / 16000.0:0.0}s \"{t}\"  quick {l} {p:0.00} {Lap()}ms \"{q}\" -> {Meaning(q)}"; if (l == truth) right++;
+        var (q, l) = await ears.Quick(a, y => Parser.Parse(y).Count > 0 || Parser.Near(y, .8).Steps.Count > 0, no); var line = $"{v.Length / 16000.0:0.0}s \"{t}\"  quick {l} {Lap()}ms \"{q}\" -> {Meaning(q)}"; if (l == truth) right++;
         var (x, sure) = await ears.Run(false, a, truth, truth == "ar" ? Ears.HintAr : Ears.Hint, 512, no); line += $"\n      main {Lap()}ms {sure:0.00} \"{x}\" -> {Meaning(x)}";
-        var (sx, _) = await ears.Run(true, a, truth, "", 384, no); line += $"\n      spot {Lap()}ms \"{sx}\" stop {Parser.SoundsLikeStop(sx)}"; Console.WriteLine(line);
+        var (sx, _) = await ears.Run(true, a, truth, "", 384, no); line += $"\n      spot {Lap()}ms \"{sx}\" stop {Parser.SoundsLikeStop(sx)}, same {Parser.SameSound(x, sx)}"; Console.WriteLine(line);
     }
     Console.WriteLine($"language right {right} of {all}");
 }
@@ -209,7 +210,7 @@ Try("Smart mode, against a stand-in for Google", () =>
         while (true) try
         {
             var c = http.GetContext(); var body = new StreamReader(c.Request.InputStream).ReadToEnd(); string reply; keys.Add(c.Request.Headers["x-goog-api-key"] ?? "");
-            if (c.Request.HttpMethod == "GET") { var ok = c.Request.Headers["x-goog-api-key"] == "test-key-1234567890"; c.Response.StatusCode = ok ? 200 : 400; reply = ok ? "{}" : """{"error":{"message":"API key not valid"}}"""; }
+            if (c.Request.Headers["x-goog-api-key"] != "test-key-1234567890") { c.Response.StatusCode = 400; reply = """{"error":{"message":"API key not valid"}}"""; }
             else if (status != 200) { c.Response.StatusCode = status; reply = "{}"; }
             else { var j = JsonDocument.Parse(body).RootElement; lock (asked) asked.Add(j); var a = answers.Count > 0 ? answers.Dequeue()(j) : new { heard = "", for_me = false, reply = "", steps = Array.Empty<object>(), more = false }; reply = JsonSerializer.Serialize(new { candidates = new[] { new { content = new { role = "model", parts = new[] { new { text = JsonSerializer.Serialize(a) } } }, finishReason = "STOP" } } }); }
             var b = System.Text.Encoding.UTF8.GetBytes(reply); c.Response.OutputStream.Write(b); c.Response.Close();
@@ -222,7 +223,7 @@ Try("Smart mode, against a stand-in for Google", () =>
 
     Run(""); Thread.Sleep(800); var box = El(app.Id, "Smart mode key"); Check("key box is there", box is not null);
     void Key(string k) { ClickOn(app.Id, "Smart mode key"); Keys.Tap("ctrl+a", no); Keys.Type(k, no); ClickOn(app.Id, "Turn on", ControlType.Button); Thread.Sleep(900); }
-    Key("wrong-key-000000"); Check("a wrong key is refused", !B("smart")); Shot("smart-wrong-key"); Key("test-key-1234567890"); Check("a good key turns it on", Until(() => B("smart"), 5)); Shot("smart-on");
+    Key("wrong-key-000000"); Check("a wrong key is refused", !B("smart")); Shot("smart-wrong-key"); answers.Enqueue(_ => new { heard = "افتح المفكرة", for_me = true, reply = "فتحتها", more = false, steps = new object[] { new { @do = "open_app", text = "Notepad" } } }); Key("test-key-1234567890"); Check("a good key turns it on", Until(() => B("smart"), 5)); Shot("smart-on"); lock (asked) asked.Clear();
     Check("the key isn't stored in plain text", !File.ReadAllText(Path.Combine(data, "settings.json")).Contains("test-key"));
     Native.PostMessage(Native.GetForegroundWindow(), 0x10, 0, 0); Until(() => !B("window"), 3);
 
@@ -235,12 +236,13 @@ Try("Smart mode, against a stand-in for Google", () =>
     Voice("Put this in the cart, then buy it."); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600); Speak("Put this in the cart, then buy it."); Until(() => !talking, 9); var said = spokeAt;
     Check("does the first step, looks again, and asks before buying", Until(() => State() == "Asking", 20) && Title().StartsWith("CART"), $"{S("line")}, {Title()}, {(Environment.TickCount64 - said) / 1000.0:0.0}s after speech"); Shot("smart-asking");
     lock (asked) { Check("the recording is sent, and no picture without permission", asked.Count == 2 && Kinds(asked[0]).SequenceEqual(["audio/wav"]), string.Join(",", asked.SelectMany(Kinds))); Check("it is told the result", LastText(asked[1]).StartsWith("Result: Click Add to cart: done"), LastText(asked[1]).Split('\n')[0]); Check("it isn't told the key", keys.Count == 2 && !asked.Any(a => a.GetRawText().Contains("test-key"))); }
-    ClickOn(app.Id, "Yes", ControlType.Button); Check("goes on after yes", Until(() => Title().StartsWith("BOUGHT"), 6), Title()); Until(() => S("did") == "تم الشراء", 5); Check("answers in the person's language", S("did") == "تم الشراء", S("did")); Quiet();
+    ClickOn(app.Id, "نعم", ControlType.Button); Check("goes on after yes", Until(() => Title().StartsWith("BOUGHT"), 6), Title()); Until(() => S("did") == "تم الشراء", 5); Check("answers in the person's language", S("did") == "تم الشراء", S("did")); Quiet();
 
     Run(""); Thread.Sleep(600); Check("picture switch", ClickOn(app.Id, "Let it see the screen", ControlType.CheckBox) && B("see")); Native.PostMessage(Native.GetForegroundWindow(), 0x10, 0, 0); Until(() => !B("window"), 3); Native.Activate(win); Thread.Sleep(500);
     var at = Screen.Find("Buy now", win, no)!; lock (asked) asked.Clear(); var count = St().GetProperty("count").GetInt32();
     answers.Enqueue(_ => new { heard = "دوس على الزر اللي فوق", for_me = true, reply = "ضغطت", more = false, steps = new object[] { new { @do = "click", x = (int)(at.Cx * 1000 / Native.GetSystemMetrics(0)), y = (int)((at.Cy) * 1000 / Native.GetSystemMetrics(1)) } } });
-    Command("Press the lower button."); lock (asked) Check("a picture goes along once allowed", asked.Count > 0 && Kinds(asked[0]).Contains("image/jpeg")); Check("a point in the picture is checked by what is under it", Until(() => State() == "Asking", 4) && S("line").Contains("Buy now"), S("line")); ClickOn(app.Id, "No", ControlType.Button); Quiet();
+    Voice("Press the lower button."); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600); Speak("Press the lower button."); var pointed = Until(() => State() == "Asking", 25);
+    lock (asked) Check("a picture goes along once allowed", asked.Count > 0 && Kinds(asked[0]).Contains("image/jpeg")); Check("a point in the picture is checked by what is under it", pointed && S("line").Contains("Buy now"), S("line")); ClickOn(app.Id, "لا", ControlType.Button); Until(() => State() != "Asking", 4); Quiet();
 
     answers.Enqueue(_ => new { heard = "", for_me = false, reply = "", more = false, steps = Array.Empty<object>() }); count = St().GetProperty("count").GetInt32(); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(600); Speak("What a nice day it is."); Thread.Sleep(6000); Check("room talk is ignored in silence", St().GetProperty("count").GetInt32() == count && State() is "Listening" or "Idle", State() + ", " + S("line")); Quiet();
     status = 429; Check("falls back to this computer when Google won't answer", Command("Volume up.", 25) && S("did") == "Done.", S("heard") + " / " + S("did")); status = 200; Quiet();

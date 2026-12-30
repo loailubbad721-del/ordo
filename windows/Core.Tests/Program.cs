@@ -31,6 +31,7 @@ foreach (var (heard, want) in new (string, string)[]
 }) Is("near: " + heard, string.Join(" ; ", Parser.Near(heard).Steps.Select(c => c.Kind + (c.Arg != "" ? $"({c.Arg})" : ""))), want);
 foreach (var (heard, want) in new (string, bool)[] { ("Stop!", true), ("وف", true), ("وفف", true), ("وقف", true), ("توقف", true), ("مرحبا", false), ("Open Word", false), ("نعم", false), ("", false) }) Is("stop: " + heard, Parser.SoundsLikeStop(heard).ToString(), want.ToString());
 
+Is("same sound", $"{Parser.SameSound("افتح الملف", "واتي أسوط")} {Parser.SameSound("اظهر الأرقام", "إحر الأركم")} {Parser.SameSound("افتح الحاسبة", "افتح الحاسبت")}", "False True True"); 
 string Ask(string say, string app = "", string target = "") => Guard.Question(Parser.Parse(say)[0], new(app, target))?.En ?? "-";
 Is("guard shutdown", Ask("shut down"), "Shut down the computer?");
 Is("guard send button", Ask("click Send", "chrome", "Send"), "Click \"Send\"?");

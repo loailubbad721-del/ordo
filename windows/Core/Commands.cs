@@ -130,7 +130,7 @@ public static class Parser
 
     /// For Arabic that was heard slightly wrong ("سكرى نافيدة"): the one known command that sounds like it, or nothing if two are close.
     /// Yes and no are never guessed.
-    public static (List<Command> Steps, string Meant) Near(string text)
+    public static (List<Command> Steps, string Meant) Near(string text, double least = .68)
     {
         if (!Words.IsArabic(text)) return ([], "");
         var s = Words.Sound(text); var whole = Words.Fold(text); static double Like(string a, string b) => 1 - (double)Words.Distance(a, b) / Math.Max(1, Math.Max(a.Length, b.Length));
@@ -138,11 +138,18 @@ public static class Parser
         {
             var hits = Fixed.Where(f => f.Sound.Length >= 4).Select(f => (f, m: Like(s, f.Sound) * .6 + Like(whole, f.Phrase) * .4)).OrderByDescending(x => x.m).ToList();
             var other = hits.FirstOrDefault(x => x.f.Do != hits[0].f.Do).m;
-            if (hits[0].m >= .68 && hits[0].m - other >= .05) return ([hits[0].f.Do], hits[0].f.Phrase);
+            if (hits[0].m >= least && hits[0].m - other >= .05) return ([hits[0].f.Do], hits[0].f.Phrase);
         }
         var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (w.Length < 2) return ([], "");
         var first = Words.Fold(w[0]); var verb = Verbs.Where(v => Words.Distance(first, v) == 1).ToList(); if (verb.Count == 0) return ([], "");
         w[0] = verb.OrderBy(v => v.Length).First(); var fixedText = string.Join(' ', w); return (Parse(fixedText), fixedText);
+    }
+
+    /// False when a short sentence shares almost nothing with a second reading of the same sound.
+    public static bool SameSound(string a, string b)
+    {
+        string x = Words.Sound(a), y = Words.Sound(b); if (x.Length == 0 || y.Length == 0 || a.Split(' ').Length > 3) return true;
+        return 1 - (double)Words.Distance(x, y) / Math.Max(x.Length, y.Length) >= .4;
     }
 
     /// "Stop" may be guessed freely: stopping by mistake does no harm.

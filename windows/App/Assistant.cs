@@ -121,7 +121,7 @@ public sealed class Assistant
 
     // ---- what was heard ----
 
-    Task<string> Hear(float[] audio) => _ears.Hear(audio, S.Speech, t => _hands.Plain(Parser.Parse(new Wake(S.WakePhrase).After(t) ?? t)), _hearing.Token);
+    Task<string> Hear(float[] audio) => _ears.Hear(audio, S.Speech, t => { var said = new Wake(S.WakePhrase).After(t) ?? t; return _hands.Plain(Parser.Parse(said)) || Parser.Near(said, .8).Steps.Count > 0; }, _hearing.Token);
 
     async Task WakeUp(float[] audio)
     {

@@ -13,7 +13,7 @@ public sealed class Cloud(Settings s, string? server)
 {
     readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) }; readonly string _base = server ?? "https://generativelanguage.googleapis.com";
     static readonly string[] Models = ["gemini-flash-latest", "gemini-flash-lite-latest"]; static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    int _model; bool _plainThinking;
+    int _model, _simpler;
 
     public bool On => s.Smart && s.SmartKey.Length > 0;
 
@@ -28,19 +28,21 @@ public sealed class Cloud(Settings s, string? server)
         400 when body.Contains("API_KEY") || body.Contains("API key") => new("key", new("مفتاح الوضع الذكي غلط. انسخه من جديد.", "The smart mode key isn't right. Copy it again.")),
         400 when body.Contains("location") => new("region", new("جوجل ما بتوفّر الخدمة ببلدك.", "Google doesn't offer this service in your country.")),
         401 or 403 => new("key", new("جوجل رفضت مفتاح الوضع الذكي.", "Google refused the smart mode key.")),
-        429 => new("limit", new("خلص الحد المجاني من جوجل لهلأ. بكمّل بالوضع العادي.", "Google's free limit is used up for now. I'm using the basic mode.")),
+        429 => new("limit", new("خلص الحد المجاني من جوجل لهلأ. جرّب بعد شوي.", "Google's free limit is used up for now. Try again in a while.")),
         _ => new($"HTTP {(int)code}", new("خدمة جوجل مش عم ترد. بكمّل بالوضع العادي.", "Google's service isn't answering. I'm using the basic mode."))
     };
 
-    /// Null when the key works; otherwise what is wrong with it.
+    /// Tries the key on a real request. Null when it works; otherwise what is wrong.
     public async Task<Say?> Test(string key)
     {
         try
         {
-            using var q = new HttpRequestMessage(HttpMethod.Get, _base + "/v1beta/models?pageSize=1"); q.Headers.Add("x-goog-api-key", key); using var r = await _http.SendAsync(q);
-            return r.IsSuccessStatusCode ? null : Why(r.StatusCode, await r.Content.ReadAsStringAsync()).Say;
+            using var stop = new CancellationTokenSource(20000);
+            var plan = await Next(new(), [Text(Mind.Describe(new("explorer", "", [], [], false))), Text("The person says: افتح المفكرة")], stop.Token, key);
+            return plan.Steps is [{ Do.Kind: Kind.Open }, ..] ? null : new("المفتاح شغّال، بس الجواب ما كان واضح. جرّب كمان مرة.", "The key works, but the answer wasn't clear. Please try again.");
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or FormatException) { return new("ما قدرت أوصل لجوجل. تأكد من الإنترنت والمفتاح.", "I couldn't reach Google. Check the internet and the key."); }
+        catch (Refused e) { return e.Say; }
+        catch (Exception e) when (e is OperationCanceledException or FormatException) { return new("ما قدرت أوصل لجوجل. تأكد من الإنترنت والمفتاح.", "I couldn't reach Google. Check the internet and the key."); }
     }
 
     static byte[] Wav(float[] a)
@@ -84,15 +86,15 @@ public sealed class Cloud(Settings s, string? server)
         return t.Contains("\"yes\"") ? true : t.Contains("\"no\"") ? false : null;
     }
 
-    async Task<Plan> Next(Talk t, JsonObject[] parts, CancellationToken ct)
+    async Task<Plan> Next(Talk t, JsonObject[] parts, CancellationToken ct, string? key = null)
     {
         foreach (var old in t.Turns.OfType<JsonObject>()) if (old["parts"] is JsonArray p) for (var i = p.Count - 1; i >= 0; i--) if (p[i]?["inlineData"]?["mimeType"]?.GetValue<string>() == "image/jpeg") p.RemoveAt(i);      // only the newest picture matters
         t.Turns.Add(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray([.. parts]) });
         for (var tries = 0; ; tries++)
         {
-            var config = new JsonObject { ["temperature"] = .2, ["maxOutputTokens"] = 6000, ["responseMimeType"] = "application/json", ["responseJsonSchema"] = JsonSerializer.SerializeToNode(Mind.Schema) }; if (!_plainThinking) config["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "LOW" };
+            var config = new JsonObject { ["temperature"] = .2, ["maxOutputTokens"] = 6000, ["responseMimeType"] = "application/json" }; if (_simpler < 2) config["responseJsonSchema"] = JsonSerializer.SerializeToNode(Mind.Schema); if (_simpler < 1) config["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "LOW" };
             var body = new JsonObject { ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(Text(Mind.Rules)) }, ["contents"] = t.Turns.DeepClone(), ["generationConfig"] = config };
-            using var q = new HttpRequestMessage(HttpMethod.Post, $"{_base}/v1beta/models/{Models[_model]}:generateContent") { Content = new StringContent(body.ToJsonString(Plain), Encoding.UTF8, "application/json") }; q.Headers.Add("x-goog-api-key", Unlock(s.SmartKey));
+            using var q = new HttpRequestMessage(HttpMethod.Post, $"{_base}/v1beta/models/{Models[_model]}:generateContent") { Content = new StringContent(body.ToJsonString(Plain), Encoding.UTF8, "application/json") }; q.Headers.Add("x-goog-api-key", key ?? Unlock(s.SmartKey));
             using var r = await Post(q, ct); var back = await r.Content.ReadAsStringAsync(ct);
             if (r.IsSuccessStatusCode)
             {
@@ -101,7 +103,7 @@ public sealed class Cloud(Settings s, string? server)
                 Settings.Log("smart: unreadable answer, finish " + JsonNode.Parse(back)?["candidates"]?[0]?["finishReason"]); if (tries < 1) continue; throw new Refused("answer", new("ما وصلني جواب واضح. جرّب كمان مرة.", "I didn't get a clear answer. Please try again."));
             }
             Settings.Log($"smart: {(int)r.StatusCode} from {Models[_model]}: {(back.Length > 400 ? back[..400] : back).ReplaceLineEndings(" ")}");
-            if (r.StatusCode == HttpStatusCode.BadRequest && back.Contains("hinking") && !_plainThinking) { _plainThinking = true; continue; }
+            if (r.StatusCode == HttpStatusCode.BadRequest && _simpler < 2 && !back.Contains("API key") && !back.Contains("API_KEY") && !back.Contains("location")) { _simpler++; continue; }      // a model that doesn't know an option still gets the instructions
             if ((int)r.StatusCode is 404 or 429 or 500 or 503 && tries < Models.Length) { _model = (_model + 1) % Models.Length; continue; }
             throw Why(r.StatusCode, back);
         }

@@ -28,16 +28,21 @@ function listen() {
   if (!SR) return noMic();
   if (rec || speaking || !active || document.hidden) return;
   const r = rec = new SR(), t0 = Date.now();
-  let said = '', failed = '';
+  let said = '', failed = '', settle = 0;
+  // ما بنستنى سفاري يقرر إن الكلام خلص: لما النص يثبت لحظة، بننفّذ
+  const finish = () => { if (rec !== r || !said) return; clearTimeout(settle); hush(); silent = broken = 0; handle(said); };
   r.lang = 'ar-SA'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   r.onstart = () => face('on', 'سامعك');
   r.onresult = e => {
     said = [...e.results].map(x => x[0].transcript).join(' ').trim();
     heard(said, true);
-    if (e.results[e.results.length - 1].isFinal) { try { r.stop(); } catch {} }
+    clearTimeout(settle);
+    if (e.results[e.results.length - 1].isFinal) return finish();
+    settle = setTimeout(finish, patience(said));
   };
   r.onerror = e => { failed = e.error; };
   r.onend = () => {
+    clearTimeout(settle);
     if (rec !== r) return;
     rec = null;
     if (said) { silent = broken = 0; return handle(said); }
@@ -48,6 +53,14 @@ function listen() {
     setTimeout(listen, 250);
   };
   try { r.start(); } catch { rec = null; noMic(); }
+}
+// أمر واضح بينفّذ بسرعة، والكلام الحر (رسالة، ملاحظة) بياخد وقت أطول شوي
+function patience(said) {
+  if (pending) return ['text', 'q', 'num'].includes(pending.need) ? 1300 : 600;
+  const i = parse(said, db);
+  if (['open', 'call', 'facetime'].includes(i.do)) return i.do === 'open' || i.num ? 550 : 1100;
+  if (['time', 'date', 'stop', 'notes', 'undo', 'popNote', 'timerOff', 'help'].includes(i.do)) return 500;
+  return 1300;
 }
 function hush() { const r = rec; rec = null; if (r) try { r.abort(); } catch {} }
 function noMic(why) {
@@ -71,7 +84,7 @@ function speak(text) {
     if (mute || !db.set.speak || !('speechSynthesis' in window)) return done();
     hush(); speechSynthesis.cancel(); speaking = true; face('talk-on', '');
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ar-SA'; if (voice) u.voice = voice;
+    u.lang = 'ar-SA'; u.rate = 1.15; if (voice) u.voice = voice;
     let over = false;
     const end = () => { if (over) return; over = true; speaking = false; rest(); done(); };
     u.onend = u.onerror = end;
@@ -107,7 +120,7 @@ async function launch(i, t) {
     return setTimeout(() => { if ($('mic').classList.contains('done')) rest(); again(); }, 2500);
   }
   const link = url(i, db.set);
-  await say(t);
+  hush(); // التنفيذ أول، بدون انتظار الصوت
   show(t, el('a', { className: 'btn', href: link, textContent: 'لو ما فتح، من هون' }));
   if (i.do === 'open' && !link.startsWith('shortcuts:')) $('act').append(btn('ربطه باختصار', () => go({ do: 'unknownApp', name: i.app }), 'line'));
   face('done', 'تمّ');
@@ -194,7 +207,7 @@ async function go(i, ok, fromLink) {
       return say(`${i.phrase} بده اختصار من تطبيق الاختصارات، مرة وحدة بس.`, btn('تجهيز الأمر', () => { view('setup'); $('cPhrase').scrollIntoView({ block: 'center' }); })).then(again);
     case 'timer':
       if (!i.sec) return tell('ما فهمت المدة. مثلاً: مؤقت خمس دقايق.');
-      db.timer = Date.now() + i.sec * 1000; save(); return tell('المؤقت بلّش. بيرن طول ما ORDO مفتوح قدامك.');
+      db.timer = Date.now() + i.sec * 1000; save(); return tell('المؤقت بلّش.');
     case 'timerOff': { const had = db.timer; db.timer = 0; save(); return tell(had ? 'لغيت المؤقت.' : 'ما في مؤقت شغال.'); }
     case 'time': return tell('الساعة ' + new Date().toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' }));
     case 'date': return tell(new Date().toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));

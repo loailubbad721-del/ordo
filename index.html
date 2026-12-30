@@ -49,7 +49,6 @@
 <section class="band whiteb" id="install"><div class="in">
   <h2>تنزيل ORDO على الآيفون</h2>
   <p class="lead">بدون آب ستور. الآيفون بيقبل التطبيق لما يكون موقّع بحساب آبل، وSideStore بيوقّعه مجاناً بحسابك العادي.</p>
-  <p class="lead" id="soon"><b>ملف التطبيق لسا قيد البناء، والأزرار بتشتغل أول ما يجهز.</b></p>
   <div class="acts" style="margin-top:26px">
     <a class="btn gray" href="sidestore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ SideStore</a>
     <a class="btn line" href="altstore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ AltStore</a>
@@ -83,10 +82,6 @@
       setTimeout(() => { it.textContent = talk[k][1]; it.style.visibility = 'visible'; }, 1900);
     });
   }
-  // أول ما ملف التطبيق يجهز على GitHub، ملاحظة "قيد البناء" بتختفي لحالها
-  fetch('https://api.github.com/repos/loailubbad721-del/ordo/releases/tags/app').then(r => r.json()).then(r => {
-    if (r.assets?.some(a => a.name === 'ORDO.ipa')) document.getElementById('soon').hidden = true;
-  }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>

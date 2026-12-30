@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ORDO</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2036f5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ORDO">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="icon" href="icons/192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="app">
+<header>
+  <svg class="mark" viewBox="0 3 443 114" role="img" aria-label="ORDO"><circle cx="57" cy="60" r="44"/><path d="M140 117V16h32a28 28 0 0 1 0 56h-32M168 72l38 50"/><path d="M240 16v88h20a44 44 0 0 0 0-88z"/><circle class="full" cx="386" cy="60" r="44"/></svg>
+  <button id="clock" class="pill" hidden></button>
+</header>
+<main>
+  <section id="home">
+    <button id="mic" class="mouth" type="button" aria-live="polite">المس واحكي</button>
+    <div class="chat">
+      <p id="heard" hidden></p>
+      <p id="reply" role="status">أنا ORDO. شو بدك أعمل؟</p>
+      <div id="act"></div>
+    </div>
+    <form id="typed" class="line">
+      <input id="text" enterkeyhint="go" autocomplete="off" placeholder="أو كتابة: اتصل بماما" aria-label="كتابة الأمر">
+      <button>نفّذ</button>
+    </form>
+  </section>
+  <section id="notes" hidden><div class="page">
+    <h2>الملاحظات</h2>
+    <p>بالصوت: "سجل ملاحظة أشتري حليب"، "اقرأ الملاحظات"، "امسح آخر ملاحظة"، "تراجع".</p>
+    <ul id="noteList" class="list"></ul>
+  </div></section>
+  <section id="people" hidden><div class="page">
+    <h2>الأسماء</h2>
+    <p>بالصوت: "احفظ رقم ماما" وبعدها الرقم. الأسماء محفوظة على هاد الجهاز بس.</p>
+    <form id="addPerson" class="grid">
+      <input id="pName" placeholder="الاسم" aria-label="الاسم" autocomplete="off" required>
+      <input id="pNum" placeholder="الرقم" aria-label="الرقم" type="tel" autocomplete="off" required>
+      <button class="btn">حفظ الاسم</button>
+    </form>
+    <ul id="peopleList" class="list"></ul>
+  </div></section>
+  <section id="setup" hidden><div class="page">
+    <h2>الإعداد</h2>
+    <label class="sw"><div>تنفيذ مباشر<small>الأمر بينفّذ فوراً، بدون سؤال "أكيد؟"</small></div><input type="checkbox" id="sDirect"></label>
+    <label class="sw"><div>الإصغاء من أول ما يفتح<small>لو iOS منعه، لمسة وحدة على الدائرة بتكفي</small></div><input type="checkbox" id="sAuto"></label>
+    <label class="sw"><div>يضل يسمع بعد كل أمر<small>كلمة "وقف" بتسكّر المايك</small></div><input type="checkbox" id="sLoop"></label>
+    <label class="sw"><div>يرد بصوته</div><input type="checkbox" id="sSpeak"></label>
+    <label class="grid"><span>مفتاح الدولة لواتساب (مثلاً 970)</span><input id="sCc" type="tel" inputmode="numeric" autocomplete="off"></label>
+
+    <h3>بدون ولا لمسة</h3>
+    <p>ORDO بيوصل للتطبيق وبيجهّز كل شي، بس iOS ما بيسمح لتطبيق يضغط جوّا تطبيق تاني. "التحكم بالصوت" من آبل بيكمّل عنه: أي زر على الشاشة بينضغط بصوتك، مثل "إرسال" و"حذف".</p>
+    <ol class="how">
+      <li>الإعدادات ← تسهيلات الاستخدام ← التحكم بالصوت.</li>
+      <li>اللغة: العربية (السعودية)، وبعدها التشغيل.</li>
+      <li>"الأوامر" بنفس الصفحة فيها الجمل المضبوطة للضغط والتمرير وإظهار أرقام على الأزرار.</li>
+    </ol>
+
+    <h3>كل تطبيقات الجوال</h3>
+    <p>المشهورة جاهزة. أي تطبيق تاني: اختصار باسم التطبيق، فيه إجراء واحد "فتح التطبيق"، واسمه هون. بعدها "افتح" مع الاسم بتكفي.</p>
+    <form id="addApp" class="line">
+      <input id="aName" placeholder="اسم التطبيق" aria-label="اسم التطبيق" autocomplete="off" required>
+      <button>إضافة</button>
+    </form>
+    <ul id="appList" class="list"></ul>
+
+    <h3>فتح ORDO بـ Siri</h3>
+    <p>اختصار واحد في تطبيق "الاختصارات"، وبعده كل شي ببدأ بجملة "يا Siri، أوردو".</p>
+    <ol class="how">
+      <li>اختصار جديد باسم "أوردو".</li>
+      <li>إضافة إجراء "إملاء نص"، واللغة العربية.</li>
+      <li>إضافة إجراء "ترميز URL" للنص المُملى.</li>
+      <li>إضافة إجراء "فتح عناوين URL"، وفيه هاد الرابط وبعده مباشرة النص المرمّز:</li>
+    </ol>
+    <div class="copy"><code id="siriUrl"></code><button class="btn" data-copy="siriUrl">نسخ</button></div>
+    <p class="hint">الرابط شخصي وفيه مفتاحك، فالأفضل ما ينبعت لحدا. الاختصار بيفتح ORDO في سفاري، وسفاري إله ذاكرة منفصلة عن تطبيق الشاشة الرئيسية، و"نقل البيانات" تحت بينقل الأسماء والمفتاح بينهم.</p>
+
+    <h3>اتصال بدون كبسة تأكيد</h3>
+    <label class="sw"><div>الاتصال عن طريق اختصار ORDO Call<small>اختصار بهاد الاسم، فيه: "الحصول على أرقام الهواتف من" مُدخل الاختصار، وبعده "اتصال"</small></div><input type="checkbox" id="sCall"></label>
+
+    <h3>رسائل بدون كبسة إرسال</h3>
+    <label class="sw"><div>الإرسال عن طريق اختصار ORDO Message<small>بتنبعت iMessage أو SMS، مش واتساب. iOS ممكن يسأل أول شي عن فتح الاختصارات. ولو انذكر واتساب بالاسم، بينفتح واتساب متل العادة</small></div><input type="checkbox" id="sMsg"></label>
+    <ol class="how">
+      <li>اختصار جديد باسم ORDO Message.</li>
+      <li>"تقسيم النص" لمُدخل الاختصار، حسب الأسطر الجديدة.</li>
+      <li>"الحصول على عنصر من القائمة": الأول، وهو الرقم. ومرة تانية: الأخير، وهو الرسالة.</li>
+      <li>"إرسال رسالة": الأخير هو النص، والأول هو المستلم، مع إطفاء "الإظهار عند التشغيل".</li>
+    </ol>
+
+    <h3>أوامر خاصة</h3>
+    <p>كلمة بتشغّل أي اختصار: كشاف، منبه، وضع النوم، أضواء البيت. وبالصوت: "لما أقول ضوي الكشاف شغل اختصار كشاف".</p>
+    <form id="addCmd" class="grid">
+      <input id="cPhrase" placeholder="لما أقول…" aria-label="الجملة" autocomplete="off" required>
+      <input id="cName" placeholder="اسم الاختصار بالضبط" aria-label="اسم الاختصار" autocomplete="off" required>
+      <button class="btn">إضافة الأمر</button>
+    </form>
+    <ul id="cmdList" class="list"></ul>
+
+    <h3>نقل البيانات</h3>
+    <div class="grid">
+      <button id="export" class="btn line" type="button">نسخ بياناتي</button>
+      <textarea id="importText" rows="2" placeholder="لصق البيانات هون" aria-label="البيانات المنقولة"></textarea>
+      <button id="import" class="btn line" type="button">استيراد</button>
+    </div>
+    <p id="setupMsg" class="hint" role="status"></p>
+  </div></section>
+</main>
+<nav aria-label="أقسام التطبيق">
+  <button data-go="home" aria-current="page">تحكّم</button>
+  <button data-go="notes">ملاحظات</button>
+  <button data-go="people">أسماء</button>
+  <button data-go="setup">الإعداد</button>
+</nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ORDO</title>
+<meta name="description" content="مساعد صوتي شخصي للآيفون.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2036f5">
+<meta name="apple-mobile-web-app-title" content="ORDO">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="icon" href="icons/192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero band">
+  <div class="top in" style="width:100%"><a href="#say">الأوامر</a><a class="btn" href="app.html">فتح ORDO</a></div>
+  <div class="stage in">
+    <svg class="mark" viewBox="0 3 443 114" role="img" aria-label="ORDO"><circle cx="57" cy="60" r="44"/><path d="M140 117V16h32a28 28 0 0 1 0 56h-32M168 72l38 50"/><path d="M240 16v88h20a44 44 0 0 0 0-88z"/><circle class="full" cx="386" cy="60" r="44"/></svg>
+    <div class="talk"><p class="me" id="me">ابعت لماما إني جاي</p><p class="it" id="it">الرسالة جاهزة بواتساب</p></div>
+  </div>
+  <div class="foot in" style="width:100%">
+    <div><h1>الحكي بيصير شغل</h1><p>مساعد صوتي بالعربي للآيفون. بيسمع، بيسأل عن الناقص، وبيرد بصوته.</p></div>
+    <div class="acts"><a class="btn pink" href="#install">التنزيل على الآيفون</a></div>
+  </div>
+</header>
+
+<section class="band pinkb" id="say"><div class="in">
+  <h2>جمل بيفهمها من هلأ</h2>
+  <ul class="say">
+    <li><b>اتصل بماما</b>بيتصل فوراً، بدون أسئلة</li>
+    <li><b>ابعت لأحمد الاجتماع بكرا</b>الرسالة بتنفتح مكتوبة بواتساب</li>
+    <li><b>وديني على المستشفى</b>الطريق على خرائط آبل</li>
+    <li><b>وين أقرب صيدلية</b>النتائج على الخريطة</li>
+    <li><b>شغل فيروز</b>يوتيوب، أو سبوتيفاي لو انذكر</li>
+    <li><b>افتح انستغرام</b>وعشرات غيره، وأي تطبيق تاني باختصار باسمه</li>
+    <li><b>سجل ملاحظة أشتري حليب</b>و"اقرأ الملاحظات" بتسمّعهم</li>
+    <li><b>كم 15 ضرب 4</b>وكمان الساعة والتاريخ والمؤقت</li>
+    <li><b>ضوي الكشاف</b>وأي اختصار تاني مربوط بكلمة</li>
+  </ul>
+</div></section>
+
+<section class="band whiteb" id="install"><div class="in">
+  <h2>ثلاث خطوات من سفاري</h2>
+  <p class="lead">بدون آب ستور وبدون رسوم مطوّرين. التطبيق بينزل من هاد الموقع مباشرة على الشاشة الرئيسية.</p>
+  <ol class="steps">
+    <li><h3>زر المشاركة</h3>المربع اللي فيه سهم لفوق، بسفاري.</li>
+    <li><h3>إضافة إلى الشاشة الرئيسية</h3>موجودة بالقائمة بعد ما تنزل لتحت شوي.</li>
+    <li><h3>إضافة</h3>أيقونة ORDO بتظهر بين التطبيقات، وبتفتح ملء الشاشة.</li>
+  </ol>
+</div></section>
+
+<section class="band inkb"><div class="in">
+  <h2>حتى الفتح بالصوت</h2>
+  <p class="lead">اختصار واحد بيخلي جملة "يا Siri، أوردو" تبدأ كل شي. الخطوات والرابط الجاهز في صفحة الإعداد جوّا التطبيق.</p>
+  <ol class="steps">
+    <li><h3>يا Siri، أوردو</h3>بدون لمس الجهاز.</li>
+    <li><h3>الأمر</h3>أي جملة من الجمل اللي فوق.</li>
+    <li><h3>التنفيذ</h3>فوراً، بدون سؤال تأكيد.</li>
+  </ol>
+</div></section>
+<footer><span>ORDO، تطبيق شخصي</span><a href="app.html">فتح ORDO</a></footer>
+<script>
+{
+  const talk = [['ابعت لماما إني جاي', 'الرسالة جاهزة بواتساب'], ['وديني على البحر', 'الطريق على البحر'], ['كم 15 ضرب 4', '60'], ['شغل فيروز', 'فيروز على يوتيوب']];
+  const it = document.getElementById('it'), me = document.getElementById('me');
+  if (!matchMedia('(prefers-reduced-motion:reduce)').matches) {
+    let k = 0;
+    document.querySelector('.stage .full').addEventListener('animationiteration', () => {
+      k = (k + 1) % talk.length; me.textContent = talk[k][0]; it.style.visibility = 'hidden';
+      setTimeout(() => { it.textContent = talk[k][1]; it.style.visibility = 'visible'; }, 1900);
+    });
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

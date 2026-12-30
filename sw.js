@@ -1,5 +1,5 @@
 // الشبكة أولاً عشان التحديثات توصل، والنسخة المحفوظة لما ما في نت
-const CACHE = 'ordo-10';
+const CACHE = 'ordo-11';
 const FILES = ['./', 'index.html', 'app.html', 'style.css', 'app.js', 'commands.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'photos/me.jpg',
   'fonts/alexandria-arabic-wght-normal.woff2', 'fonts/alexandria-latin-wght-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

@@ -171,6 +171,7 @@ public static class Parser
     {
         if (Parse(text) is [{ Kind: Kind.Stop or Kind.PauseListening }]) return true;
         var w = Words.Fold(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length == 1 && (w[0] is "top" or "shop" or "chop" or "stops" or "stopp" or "stoop" or "stob" || w[0].Length is 3 or 4 && w[0][0] == 'و' && w[0][2] == 'ف')) return true;      // how a short "stop" or "وقف" is often misread
         return w.Length is > 0 and <= 4 && w.Any(x => x is "stop" || ((string[])["وقف", "اوقف", "توقف", "ستوب"]).Any(v => x[0] == v[0] && Words.Distance(x, v) <= 1));
     }
 

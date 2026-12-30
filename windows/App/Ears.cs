@@ -22,6 +22,9 @@ public sealed class Ears(string models)
         finally { _loading.Release(); }
     }
 
+    /// The latest reading while spotting, for the tests.
+    public string Last { get; private set; } = "";
+
     static float[] Level(float[] audio)
     {
         var a = new float[Math.Max(audio.Length + 4800, 19200)]; var gain = Math.Min(8f, .7f / Math.Max(.02f, audio.Max(Math.Abs)));
@@ -57,7 +60,7 @@ public sealed class Ears(string models)
     }
 
     /// <param name="plain">Says whether a first reading is a complete command that needs no closer listening.</param>
-    public async Task<string> Hear(float[] audio, string speech, Func<string, bool> plain, CancellationToken ct = default)
+    public async Task<string> Hear(float[] audio, string speech, Func<string, bool> plain, Func<string, bool> known, CancellationToken ct = default)
     {
         await Load(); await _gate.WaitAsync(ct);
         try
@@ -68,6 +71,11 @@ public sealed class Ears(string models)
                 if (speech == "auto") (quick, lang) = await Quick(a, plain, ct); else quick = (await Run(true, a, lang, "", 384, ct)).text;
                 ct.ThrowIfCancellationRequested(); if (plain(quick)) return quick;
                 var full = (await Run(false, a, lang, Brief(audio) ? "" : lang == "ar" ? HintAr : Hint, 512, ct)).text;
+                if (speech == "auto" && !known(full))                                     // perhaps it was the other language after all
+                {
+                    ct.ThrowIfCancellationRequested(); var l = lang == "ar" ? "en" : "ar"; var other = (await Run(false, a, l, Brief(audio) ? "" : l == "ar" ? HintAr : Hint, 512, ct)).text;
+                    if (known(other) && (l == "en" || Parser.SameSound(other, (await Run(true, a, "ar", "", 384, ct)).text))) return other;
+                }
                 return lang == "ar" && !Parser.SameSound(full, quick) ? quick : full;                // short unclear sounds can come back as one of the hints
             }, ct);
         }
@@ -75,7 +83,8 @@ public sealed class Ears(string models)
     }
 
     /// Quick look for a few known words (the wake phrase, "stop"): tries English, then Arabic.
-    public async Task<string?> Spot(float[] audio, string speech, string hint, Func<string, bool> wanted)
+    /// <param name="twice">Lets the larger model have a second listen when the small one didn't find it.</param>
+    public async Task<string?> Spot(float[] audio, string speech, string hint, string hintAr, Func<string, bool> wanted, bool twice = false)
     {
         await Load(); await _gate.WaitAsync();
         try
@@ -83,7 +92,7 @@ public sealed class Ears(string models)
             return await Task.Run(async () =>
             {
                 var a = Level(audio);
-                foreach (var l in speech == "ar" ? (string[])["ar", "en"] : speech == "en" ? ["en"] : ["en", "ar"]) { var (t, _) = await Run(true, a, l, hint, 384, default); if (wanted(t)) return t; }
+                foreach (var fast in twice ? (bool[])[true, false] : [true]) foreach (var l in speech == "ar" ? (string[])["ar", "en"] : speech == "en" ? ["en"] : ["en", "ar"]) { var (t, _) = await Run(fast, a, l, l == "ar" ? hintAr : hint, 384, default); Last = t; if (wanted(t)) return t; }
                 return null;
             });
         }

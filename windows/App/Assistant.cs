@@ -22,6 +22,7 @@ public sealed class Assistant
     public bool MicOpen => _mic.Open;
     public bool Controlling { get; private set; }
     public double Level => _vad.Level;
+    public string Aside => _ears.Last;
     public bool Paused { get; private set; }
     public readonly List<(DateTime at, string heard, string did)> Recent = [];
     public event Action? Changed;
@@ -87,7 +88,7 @@ public sealed class Assistant
     /// Said while something else was going on: "stop" counts at once, anything else waits its turn.
     async Task Meanwhile(Said u)
     {
-        if (u.Audio.Length <= Vad.Rate * 3 && await _ears.Spot(u.Audio, S.Speech, "Stop. ", Parser.SoundsLikeStop) is not null) { if (u.Cut == _cut && _state is State.Working or State.Thinking) StopAll(); return; }
+        if (u.Audio.Length <= Vad.Rate * 3 && await _ears.Spot(u.Audio, S.Speech, "Stop. ", "وقف. ", Parser.SoundsLikeStop, u.Audio.Length < Vad.Rate * 1.8) is not null) { if (u.Cut == _cut && _state is State.Working or State.Thinking) StopAll(); return; }
         if (u.Cut != _cut || !S.KeepListening || _state is State.Idle or State.Waiting or State.Paused) return;
         _next.Add(u); while (_next.Count > 12) _next.RemoveAt(0); if (_state == State.Listening) Flush();
     }
@@ -161,12 +162,12 @@ public sealed class Assistant
 
     // ---- what was heard ----
 
-    Task<string> Hear(float[] audio) => _ears.Hear(audio, S.Speech, t => { var said = new Wake(S.WakePhrase).After(t) ?? t; return _hands.Plain(Parser.Parse(said)) || Parser.Near(said, .8).Steps.Count > 0; }, _hearing.Token);
+    Task<string> Hear(float[] audio) => _ears.Hear(audio, S.Speech, t => { var said = new Wake(S.WakePhrase).After(t) ?? t; return _hands.Plain(Parser.Parse(said)) || Parser.Near(said, .8).Steps.Count > 0; }, t => { var said = new Wake(S.WakePhrase).After(t) ?? t; return Parser.Parse(said).Count > 0 || Parser.Near(said).Steps.Count > 0; }, _hearing.Token);
 
     async Task WakeUp(float[] audio)
     {
         if (_state != State.Waiting) return; var turn = _turn; var wake = new Wake(S.WakePhrase);
-        var t = await _ears.Spot(audio, S.Speech, S.WakePhrase + ". ", x => wake.After(x) is not null); if (t is null || turn != _turn || _state != State.Waiting) return;
+        var t = await _ears.Spot(audio, S.Speech, S.WakePhrase + ". ", S.WakePhrase + ". ", x => wake.After(x) is not null); if (t is null || turn != _turn || _state != State.Waiting) return;
         if (wake.After(t)!.Length < 3 || audio.Length < Vad.Rate * 1.4) { Attend(); return; }
         _asked = true; _misses = 0; var u = new Said(audio, State.Waiting, Now, _cut);
         if (_cloud.On) { _ = Guarded(() => Smart(u)); return; }

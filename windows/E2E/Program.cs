@@ -120,7 +120,8 @@ async Task Lab()
         var truth = Words.IsArabic(t) ? "ar" : "en"; all++; string Meaning(string x) { var c = Parser.Parse(x); var near = ""; if (c.Count == 0) { (c, near) = Parser.Near(x); near = near == "" ? "" : "~"; } return near + string.Join(" ; ", c.Select(k => k.Kind + " " + k.Arg)); }
         var (q, l) = await ears.Quick(a, y => Parser.Parse(y).Count > 0 || Parser.Near(y, .8).Steps.Count > 0, no); var line = $"{v.Length / 16000.0:0.0}s \"{t}\"  quick {l} {Lap()}ms \"{q}\" -> {Meaning(q)}"; if (l == truth) right++;
         var (x, sure) = await ears.Run(false, a, truth, truth == "ar" ? Ears.HintAr : Ears.Hint, 512, no); line += $"\n      main {Lap()}ms {sure:0.00} \"{x}\" -> {Meaning(x)}";
-        var (sx, _) = await ears.Run(true, a, truth, "", 384, no); line += $"\n      spot {Lap()}ms \"{sx}\" stop {Parser.SoundsLikeStop(sx)}, same {Parser.SameSound(x, sx)}"; Console.WriteLine(line);
+        var (sx, _) = await ears.Run(true, a, truth, "", 384, no); line += $"\n      spot {Lap()}ms \"{sx}\" stop {Parser.SoundsLikeStop(sx)}, same {Parser.SameSound(x, sx)}";
+        var stops = await ears.Spot(v, "auto", "Stop. ", "وقف. ", Parser.SoundsLikeStop, v.Length < Vad.Rate * 1.8); var should = t is "Stop." or "وقف"; line += $"\n      stop word {Lap()}ms {(stops is not null == should ? "right" : "WRONG")} \"{stops ?? ears.Last}\""; Console.WriteLine(line);
     }
     Console.WriteLine($"language right {right} of {all}");
 }
@@ -168,7 +169,7 @@ Try("Arabic", () =>
     Quiet(); Keys.Tap("delete", no);
     Check("type", Command("اكتب مرحبا كيف حالك", 45), S("heard")); Thread.Sleep(400); var t = NotepadText(); Check("text is in Notepad", Words.Fold(t).Contains("مرحبا"), t); Shot("arabic");
     Quiet(); Check("open the calculator", Command("افتح الحاسبة", 45) && Until(() => Native.Windows().Any(w => Native.Title(w).Contains("Calculator")), 8), S("did")); Quiet();
-    Check("minimise", Command("صغر النافذة", 45), S("heard")); Quiet();
+    Check("minimise", Command("صغر النافذة", 45) && S("did") is "Done." or "تم.", S("heard")); Quiet();
 });
 
 Try("Paint, and stopping in the middle", () =>
@@ -181,7 +182,10 @@ Try("Paint, and stopping in the middle", () =>
     void Begin() { Voice(Long); Keys.Tap("ctrl+alt+space", no); Until(() => State() == "Listening", 4); Thread.Sleep(700); Speak(Long); Until(() => B("controlling"), 40); Thread.Sleep(900); }
     bool Still() { var (x, y) = (System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y); Thread.Sleep(700); return System.Windows.Forms.Cursor.Position is var p && p.X == x && p.Y == y; }
     Begin(); Shot("controlling"); Check("control sign is on while drawing", B("controlling")); var t = Stopwatch.StartNew(); Keys.Tap("esc", no); var stopped = Until(() => State() != "Working", 3); Check("Esc stops it", stopped && !B("controlling"), $"{t.ElapsedMilliseconds} ms"); Check("the mouse is still after Esc", Still()); Shot("stopped");
-    Quiet(); Voice("Stop."); Begin(); Speak("Stop."); Until(() => !talking, 5); t.Restart(); Check("saying \"stop\" stops it", Until(() => State() != "Working", 8) && S("did") is "stopped" or "وقّفته", $"{t.ElapsedMilliseconds} ms, {S("did")}"); Check("the mouse is still after \"stop\"", Still());
+    foreach (var word in (string[])["Stop.", "Stop!", "وقف", "وقف"])
+    {
+        Quiet(); Voice(word); Begin(); Speak(word); Until(() => !talking, 5); t.Restart(); Check($"saying \"{word}\" stops it", Until(() => State() != "Working", 8) && S("did") is "stopped" or "وقّفته", $"{t.ElapsedMilliseconds} ms, {S("did")}, heard \"{S("aside")}\""); Check("the mouse is still after it", Still());
+    }
     Quiet(); Begin(); var r = El(app.Id, "Stop", ControlType.Button)?.Current.BoundingRectangle; if (r is { } b) Keys.Click(b.X + b.Width / 2, b.Y + b.Height / 2, no); Check("the button on the floating microphone stops it", r is not null && Until(() => State() != "Working", 3)); Quiet();
 });
 

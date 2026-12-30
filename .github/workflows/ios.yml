@@ -3,7 +3,7 @@ on:
   push: { branches: [main], paths: ["ios/**", "commands.js", ".github/workflows/ios.yml"] }
   workflow_dispatch:
 permissions: { contents: write }
-concurrency: { group: ios, cancel-in-progress: true }
+concurrency: { group: "ios-${{ github.sha }}" }
 jobs:
   build:
     runs-on: macos-latest
@@ -26,10 +26,29 @@ jobs:
           xcodebuild -project ORDO.xcodeproj -scheme ORDO -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*Sources|BUILD" || { tail -40 build.log; exit 1; }
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ORDO.app Payload/
           zip -qry ORDO.ipa Payload && ls -la ORDO.ipa
-      - name: Run it in a simulator
+      - name: Publish the download
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view app >/dev/null 2>&1 || gh release create app --title "ORDO for iPhone" --notes "ملف ORDO للآيفون. بده توقيع بحساب آبل قبل التثبيت."
+          gh release upload app ios/ORDO.ipa --clobber
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        working-directory: ios
+        run: |
+          npx --yes esbuild@0.25.0 dialog.js --bundle --format=iife --global-name=ORDO --target=safari17 --charset=utf8 --outfile=brain.js
+          brew install xcodegen
+          xcodegen
+      - name: Build for the simulator
         working-directory: ios
         run: |
           xcodebuild -project ORDO.xcodeproj -scheme ORDO -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Run a few commands
+        working-directory: ios
+        run: |
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
           xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" simbuild/Build/Products/Debug-iphonesimulator/ORDO.app
@@ -37,8 +56,7 @@ jobs:
           sleep 12
           xcrun simctl spawn "$ID" launchctl list | grep app.ordo.personal
           xcrun simctl io "$ID" screenshot screen.png
-      - name: Publish the download
+          cp simbuild/Build/Products/Debug-iphonesimulator/ORDO.app/Info.plist . && plutil -p Info.plist | grep -E "UIBackgroundModes|audio|MinimumOS"
+      - name: Keep the screenshot
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh release view app >/dev/null 2>&1 || gh release create app --title "ORDO for iPhone" --notes "ملف ORDO للآيفون. بده توقيع بحساب آبل قبل التثبيت."
-          gh release upload app ios/ORDO.ipa ios/screen.png --clobber
+        run: gh release view app >/dev/null 2>&1 || sleep 60; gh release upload app ios/screen.png --clobber

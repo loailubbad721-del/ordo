@@ -155,7 +155,7 @@ async function handle(said, fromLink) {
 
 async function go(i, ok, fromLink) {
   const sure = ok || (db.set.direct && !fromLink);
-  const yn = [btn('نعم', () => { hush(); speechSynthesis?.cancel(); pending = null; go(i, true); }, 'pink'), btn('لا', () => { hush(); pending = null; tell('تمام، لغيتها.'); }, 'line')];
+  const yn = [btn('نعم', () => { hush(); speechSynthesis?.cancel(); pending = null; go(i, true); }, 'gray'), btn('لا', () => { hush(); pending = null; tell('تمام، لغيتها.'); }, 'line')];
   // أمر وصل من رابط: أي تعديل على البيانات أو تشغيل اختصار بده تأكيد
   if (fromLink && !ok && ['define', 'addContact', 'popNote', 'shortcut', 'undo', 'timerOff'].includes(i.do)) return ask(i, 'confirm', 'وصلني أمر من رابط. أنفّذه؟', ...yn);
 
@@ -248,6 +248,7 @@ function view(id) {
   document.querySelectorAll('main>section').forEach(s => { s.hidden = s.id !== id; });
   document.querySelectorAll('nav button').forEach(b => (b.dataset.go === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 }
+document.querySelector('.face').onclick = () => view('setup');
 document.querySelector('nav').onclick = e => { const b = e.target.closest('[data-go]'); if (b) view(b.dataset.go); };
 
 function rows(id, items, main, sub, drop, empty) {

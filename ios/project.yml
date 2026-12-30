@@ -18,7 +18,7 @@ targets:
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar]
         INAlternativeAppNames: [{ INAlternativeAppName: أوردو }]
-        UILaunchScreen: { UIColorName: Blue }
+        UILaunchScreen: { UIColorName: Ground }
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiresFullScreen: true

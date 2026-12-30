@@ -6,7 +6,7 @@
 <meta name="description" content="مساعد صوتي شخصي للآيفون.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#2036f5">
+<meta name="theme-color" content="#0b0b0c">
 <meta name="apple-mobile-web-app-title" content="ORDO">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/180.png">
@@ -22,11 +22,16 @@
   </div>
   <div class="foot in" style="width:100%">
     <div><h1>الحكي بيصير شغل</h1><p>تطبيق آيفون بالعربي. بيسمع، بينفّذ، وبيضل معك وإنت برّاته.</p></div>
-    <div class="acts"><a class="btn pink" href="#install">تنزيل التطبيق</a></div>
+    <div class="acts"><a class="btn gray" href="#install">تنزيل التطبيق</a></div>
   </div>
 </header>
 
-<section class="band pinkb" id="say"><div class="in">
+<section class="band"><div class="in">
+  <h2 class="name" lang="en">Loai Nidal Nabil Lubbad</h2>
+  <div class="who"><img src="photos/1.jpg" width="720" height="900" alt="لؤي قدام المراية بجاكيت غامق"><img src="photos/2.jpg" width="720" height="900" alt="لؤي ببلوزة بيضا قدام بناية"><img src="photos/3.jpg" width="720" height="900" alt="لؤي بالليل ببلوزة سودا"></div>
+</div></section>
+
+<section class="band grayb" id="say"><div class="in">
   <h2>جمل بيفهمها من هلأ</h2>
   <ul class="say">
     <li><b>اتصل بماما</b>بيتصل فوراً، بدون أسئلة</li>
@@ -46,13 +51,13 @@
   <p class="lead">بدون آب ستور. الآيفون بيقبل التطبيق لما يكون موقّع بحساب آبل، وSideStore بيوقّعه مجاناً بحسابك العادي.</p>
   <p class="lead" id="soon"><b>ملف التطبيق لسا قيد البناء، والأزرار بتشتغل أول ما يجهز.</b></p>
   <div class="acts" style="margin-top:26px">
-    <a class="btn pink" href="sidestore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ SideStore</a>
+    <a class="btn gray" href="sidestore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ SideStore</a>
     <a class="btn line" href="altstore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ AltStore</a>
     <a class="btn line" href="https://github.com/loailubbad721-del/ordo/releases/download/app/ORDO.ipa">ملف IPA</a>
   </div>
   <ol class="steps">
     <li><h3>SideStore على الجوال</h3>مرة وحدة. على iOS 27 بدون كمبيوتر من <a href="https://sideinstaller.net/install.html">sideinstaller.net</a>، والأقدم بده كمبيوتر من <a href="https://sidestore.io">sidestore.io</a>.</li>
-    <li><h3>إضافة ORDO</h3>من الزر الزهري فوق، وبعدها "تثبيت".</li>
+    <li><h3>إضافة ORDO</h3>من الزر الأول فوق، وبعدها "تثبيت".</li>
     <li><h3>السماح من الإعدادات</h3>عام ← إدارة VPN والجهاز ← الوثوق بالحساب.</li>
   </ol>
 </div></section>
@@ -66,7 +71,7 @@
     <li><b>يا Siri، أوردو</b>من فوق أي تطبيق، بدون لمس</li>
   </ul>
 </div></section>
-<footer><span>ORDO، تطبيق شخصي</span><a href="app.html">نسخة الويب</a></footer>
+<footer><span>ORDO · <bdi lang="en">Loai Nidal Nabil Lubbad</bdi></span><a href="app.html">نسخة الويب</a></footer>
 <script>
 {
   const talk = [['ابعت لماما إني جاي', 'الرسالة جاهزة بواتساب'], ['وديني على البحر', 'الطريق على البحر'], ['كم 15 ضرب 4', '60'], ['شغل فيروز', 'فيروز على يوتيوب']];
@@ -78,6 +83,10 @@
       setTimeout(() => { it.textContent = talk[k][1]; it.style.visibility = 'visible'; }, 1900);
     });
   }
+  // أول ما ملف التطبيق يجهز على GitHub، ملاحظة "قيد البناء" بتختفي لحالها
+  fetch('https://api.github.com/repos/loailubbad721-del/ordo/releases/tags/app').then(r => r.json()).then(r => {
+    if (r.assets?.some(a => a.name === 'ORDO.ipa')) document.getElementById('soon').hidden = true;
+  }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>

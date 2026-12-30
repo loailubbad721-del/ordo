@@ -49,6 +49,9 @@ public static unsafe class Native
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
     [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int cls, out int v, int len, out int got);
 
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
+    public static void DarkTitle(IntPtr h) { var on = 1; DwmSetWindowAttribute(h, 20, ref on, 4); }
+
     public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
     public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
     public static uint Pid(IntPtr h) { GetWindowThreadProcessId(h, out var p); return p; }

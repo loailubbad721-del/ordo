@@ -23,6 +23,14 @@ foreach (var (say, want) in new (string, string)[]
     ("the weather is nice today", ""), ("open Word and banana the sofa", "Open(Word and banana the sofa)"), ("ارسم فيل", ""), ("ارسل الرسالة", "Press(send)"), ("send it", "Press(send)"), ("شغل الموسيقى", "PlayPause"), ("", "")
 }) Is(say, Show(say), want);
 
+// What the speech models really returned for Arabic test speech, on the left.
+foreach (var (heard, want) in new (string, string)[]
+{
+    ("يحضف الملف", "Delete"), ("يحخف الملف", ""), ("يحذف الملف", "Delete"), ("سكرى نافيدة", "Close"), ("طفين جيهز", "Shutdown"), ("اههر الأرقم", "ShowNumbers"), ("إههر الأرقم", "ShowNumbers"),
+    ("إفتحر الرسام", "Open(الرسام)"), ("كيف حالك اليوم", ""), ("بدي أروح على البيت", ""), ("شو رأيك نطلع بكرا", ""), ("لا تحذف", ""), ("انا رايح انام", ""), ("مرحبا كيف حالك", ""), ("نوم", ""), ("الجو حلو اليوم", "")
+}) Is("near: " + heard, string.Join(" ; ", Parser.Near(heard).Steps.Select(c => c.Kind + (c.Arg != "" ? $"({c.Arg})" : ""))), want);
+foreach (var (heard, want) in new (string, bool)[] { ("Stop!", true), ("وف", true), ("وفف", true), ("وقف", true), ("توقف", true), ("مرحبا", false), ("Open Word", false), ("نعم", false), ("", false) }) Is("stop: " + heard, Parser.SoundsLikeStop(heard).ToString(), want.ToString());
+
 string Ask(string say, string app = "", string target = "") => Guard.Question(Parser.Parse(say)[0], new(app, target))?.En ?? "-";
 Is("guard shutdown", Ask("shut down"), "Shut down the computer?");
 Is("guard send button", Ask("click Send", "chrome", "Send"), "Click \"Send\"?");
@@ -41,7 +49,7 @@ string After(Wake x, string s) => x.After(s) is string a ? $"[{a}]" : "-";
 foreach (var (say, want) in new (string, string)[]
 {
     ("Hey Watan.", "[]"), ("Hey Watan, open Word.", "[open Word]"), ("hey what an, open paint", "[open paint]"), ("يا وطن افتح وورد", "[افتح وورد]"), ("هاي وطن", "[]"), ("Hey, Wattan!", "[]"), ("Heywatan open paint", "[open paint]"),
-    ("what a nice day", "-"), ("I love my watan", "-"), ("الوطن العربي كبير", "-"), ("hey there what are you doing", "-"), ("hey what are you doing", "-"), ("open Word", "-"), ("", "-")
+    ("what a nice day", "-"), ("I love my watan", "-"), ("الوطن العربي كبير", "-"), ("hey there what are you doing", "-"), ("hey what are you doing", "-"), ("يوطن إفتح وورد", "[إفتح وورد]"), ("open Word", "-"), ("", "-")
 }) Is("wake: " + say, After(w, say), want);
 Is("custom wake", After(new Wake("Hey Computer"), "hey computer open word"), "[open word]");
 Is("custom wake, near", After(new Wake("Hey Computer"), "hey computr"), "[]");
@@ -49,11 +57,22 @@ Is("custom wake, near", After(new Wake("Hey Computer"), "hey computr"), "[]");
 Is("noise 1", Noise.Is("Thank you.").ToString(), "True"); Is("noise 2", Noise.Is("ترجمة نانسي قنقر").ToString(), "True"); Is("noise 3", Noise.Is("open word").ToString(), "False");
 Is("match exact", (Words.Match("Chrome", "Google Chrome") > .7).ToString(), "True"); Is("match none", Words.Match("Word", "Paint").ToString(), "0");
 
-// Utterance cutter: quiet room, a 0.8 s "word", quiet, a click, a noisier room with a word.
+// Utterance cutter (the middle cut is the fan starting; after it, the word is caught whole): quiet room, a 0.8 s "word", quiet, a click, a noisier room with a word.
 var rnd = new Random(1); var vad = new Vad(); var found = new List<double>();
 void Feed(double sec, double level, bool tone) { for (var i = 0; i < sec * 50; i++) { var f = new float[Vad.Frame]; for (var j = 0; j < f.Length; j++) f[j] = (float)(level * (tone ? Math.Sin((i * 320 + j) * .08) * 1.4 : rnd.NextDouble() * 2 - 1)); if (vad.Push(f) is { } u) found.Add(u.Length / 16000.0); } }
 Feed(2, .002, false); Feed(.8, .1, true); Feed(1.5, .002, false); Feed(.04, .3, false); Feed(1.5, .002, false); Feed(6, .012, false); Feed(.6, .15, true); Feed(1.5, .012, false);
-Is("vad", string.Join(",", found.Select(x => x.ToString("0.0"))), "1.7,1.5");
+Is("vad", string.Join(",", found.Select(x => x.ToString("0.0"))), "1.9,2.4,1.7");
+// A quiet laptop microphone: speech barely above the hiss still has to be cut out whole.
+vad = new Vad { EndMs = 950 }; found.Clear(); Feed(1, .0008, false); Feed(.7, .006, true); Feed(.6, .0008, false); Feed(.7, .006, true); Feed(2, .0008, false); Is("vad quiet, pause inside", found.Count + " " + (found.Count > 0 && found[0] > 2.5), "1 True");
+
+// The smart mode's answers.
+string P(string json) => Mind.Read(json) is { } p ? $"{p.ForMe} {p.More} " + string.Join(" ; ", p.Steps.Select(x => $"{x.Do.Kind}({x.Do.Arg}){(x.Item > 0 ? "@" + x.Item : "")}{(x.X >= 0 ? $"@{x.X},{x.Y}" : "")}{(x.Risky ? "!" : "")}{(x.Wait > 0 ? "w" + x.Wait : "")}")) : "null";
+Is("plan", P("""{"heard":"افتح وورد","for_me":true,"reply":"تم","more":false,"steps":[{"do":"open_app","text":"Word"},{"do":"wait","n":2},{"do":"type","text":"hi\nyou"},{"do":"press","text":"Ctrl+B"},{"do":"click","item":4,"text":"Send","risky":true},{"do":"click","x":500,"y":20}]}"""), "True False Open(Word) ; Help()w2 ; Type(hi\nyou) ; Press(ctrl+b) ; Click(Send)@4! ; Click()@500,20");
+Is("plan drops what isn't allowed", P("""{"heard":"x","for_me":true,"reply":"","more":true,"steps":[{"do":"run_command","text":"del *"},{"do":"press","text":"banana"},{"do":"open_site","text":"file:///c:/x"},{"do":"open_site","text":"javascript:alert(1)"},{"do":"open_site","text":"youtube.com"},{"do":"draw","text":"elephant"},{"do":"draw","text":"path:0,0 500,500;1,1"},{"do":"type"}]}"""), "True True Site(https://youtube.com/) ; Draw(path:0,0 500,500;1,1)");
+Is("plan, fenced", P("```json\n{\"heard\":\"\",\"for_me\":false,\"reply\":\"\",\"steps\":[],\"more\":false}\n```"), "False False "); Is("plan, broken", P("{\"heard\":"), "null"); Is("plan, wrong shape", P("[1]"), "null");
+Is("schema", System.Text.Json.JsonSerializer.Serialize(Mind.Schema).Contains("\"for_me\"").ToString(), "True");
+Is("path", Shapes.Strokes("path:0,0 500,1000;0,0 1000,1000 5,5").Length.ToString(), "2"); Is("path, bad", Shapes.Strokes("path:a,b").Length.ToString(), "0");
+Is("guard ctrl+enter", Guard.Question(new(Kind.Press, "ctrl+enter"), new("chrome"))?.En ?? "-", "Send it?"); Is("guard enter in web chat", Guard.Question(new(Kind.Press, "enter"), new("chrome", "", false, "(3) WhatsApp - Google Chrome"))?.En ?? "-", "Send it?");
 foreach (var s in "circle square rectangle triangle line star heart house smile".Split(' ')) Is("shape " + s, Shapes.Strokes(s).SelectMany(x => x).All(p => p.X is >= -.01 and <= 1.03 && p.Y is >= -.01 and <= 1.03).ToString(), "True");
 
 Console.WriteLine($"{ok} passed, {bad} failed"); return bad == 0 ? 0 : 1;

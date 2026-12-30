@@ -19,7 +19,7 @@ public sealed class Voice
 
     public async Task Speak(Say s, bool arabic)
     {
-        Stop(); var turn = _turn;
+        Stop(); var turn = _turn; if (_ar is null && Words.IsArabic(s.In(arabic)) && s.Ar == s.En) { await Tone(true); return; }      // an English voice can't read Arabic
         var v = arabic ? _ar ?? _en : _en ?? _ar; if (v is null) { await Tone(true); return; }
         try
         {

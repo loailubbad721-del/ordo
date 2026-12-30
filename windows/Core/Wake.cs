@@ -30,7 +30,7 @@ public sealed class Wake
             var n = Name(t, i + 1);
             if (n > 0) return string.Join(' ', raw.Skip(i + 1 + n)).Trim(' ', ',', '،', '.', '!', '؟', '?');
         }
-        if (_watan && t.Length > 0 && t[0].Length is >= 6 and <= 9 && (string[])["heywatan", "haywatan", "hewatan", "ياوطن", "هيوطن", "هايوطن"] is var joined && joined.Any(j => Near(t[0], j)))
+        if (_watan && t.Length > 0 && (t[0] is "يوطن" or "ياوطن" or "هيوطن" or "هاوطن" || (t[0].Length is >= 6 and <= 9 && ((string[])["heywatan", "haywatan", "hewatan", "هايوطن"]).Any(j => Near(t[0], j)))))
             return string.Join(' ', raw.Skip(1)).Trim(' ', ',', '،', '.', '!');
         return null;
     }

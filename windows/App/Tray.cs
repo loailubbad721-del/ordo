@@ -15,10 +15,19 @@ public sealed class Tray : IDisposable
         public override Color MenuItemSelected => H; public override Color MenuItemSelectedGradientBegin => H; public override Color MenuItemSelectedGradientEnd => H; public override Color SeparatorDark => H; public override Color SeparatorLight => H; public override Color CheckBackground => Color.White; public override Color CheckSelectedBackground => Color.White; public override Color CheckPressedBackground => Color.White; public override Color ButtonSelectedBorder => Color.White;
     }
 
+    sealed class Ticks() : ToolStripProfessionalRenderer(new Dark())
+    {
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            var r = e.ImageRectangle; using var p = new Pen(Color.White, 2); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(p, [new PointF(r.X + r.Width * .22f, r.Y + r.Height * .52f), new(r.X + r.Width * .42f, r.Y + r.Height * .72f), new(r.X + r.Width * .8f, r.Y + r.Height * .28f)]);
+        }
+    }
+
     public Tray(Settings s, Assistant a, Action open, Action quit)
     {
         S = s; A = a; string T(string ar, string en) => s.Arabic ? ar : en;
-        _menu = new() { Renderer = new ToolStripProfessionalRenderer(new Dark()), ForeColor = Color.White, RightToLeft = s.Arabic ? RightToLeft.Yes : RightToLeft.No, Font = new Font("Segoe UI", 10) };
+        _menu = new() { Renderer = new Ticks(), ForeColor = Color.White, RightToLeft = s.Arabic ? RightToLeft.Yes : RightToLeft.No, Font = new Font("Segoe UI", 10) };
         var state = new ToolStripMenuItem { Enabled = false, ForeColor = Color.Gray };
         ToolStripMenuItem Do(string ar, string en, Action go) { var i = new ToolStripMenuItem(T(ar, en)) { ForeColor = Color.White }; i.Click += (_, _) => go(); return i; }
         var listen = Do("احكي هلأ", "Listen now", a.Listen); var stop = Do("وقّف فورًا", "Stop now", () => a.StopAll()); var pause = Do("وقّف الاستماع", "Pause listening", () => a.Pause(!a.Paused));

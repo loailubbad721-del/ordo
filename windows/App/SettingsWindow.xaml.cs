@@ -11,14 +11,31 @@ public partial class SettingsWindow : Window
     public static readonly string[] Shortcuts = ["Ctrl+Alt+Space", "Ctrl+Shift+Space", "Ctrl+Alt+O", "Ctrl+Alt+M", "F9"];
     string T(string ar, string en) => S.Arabic ? ar : en;
 
-    public SettingsWindow(Settings s, Assistant a, Action<string> setShortcut)
+    public SettingsWindow(Settings s, Assistant a, Cloud cloud, Action<string> setShortcut)
     {
-        InitializeComponent(); S = s; A = a; _setShortcut = setShortcut; FlowDirection = s.Arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        InitializeComponent(); SourceInitialized += (_, _) => Native.DarkTitle(new System.Windows.Interop.WindowInteropHelper(this).Handle); S = s; A = a; _setShortcut = setShortcut; FlowDirection = s.Arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         PermTitle.Text = T("الأذونات", "Permissions"); WaysTitle.Text = T("طريقة الاستخدام", "How you use it"); SayTitle.Text = T("شو بتقدر تحكي", "What you can say"); RecentTitle.Text = T("آخر الأوامر", "Recent commands");
         ListenButton.Click += (_, _) => { WindowState = WindowState.Minimized; A.Listen(); };
 
-        Switch(Perms, T("المايكروفون", "Microphone"), T("صوتك بيتحوّل لنص على جهازك، وما بينبعت لأي مكان.", "Speech is turned into text on this computer. It isn't sent anywhere."), () => S.Mic, v => A.Allow(mic: v));
+        Switch(Perms, T("المايكروفون", "Microphone"), T("مسكّر لحد ما تسمح. بدون الوضع الذكي، صوتك بيضل على جهازك.", "Without smart mode, your speech stays on this computer."), () => S.Mic, v => A.Allow(mic: v));
         Switch(Perms, T("التحكم بالكمبيوتر", "Computer control"), T("يستخدم الماوس والكيبورد ويفتح البرامج لما تطلب.", "Uses the mouse and keyboard and opens programs when you ask."), () => S.Control, v => A.Allow(control: v));
+
+        SmartTitle.Text = T("الوضع الذكي", "Smart mode");
+        var note = new TextBlock { Foreground = (Brush)FindResource("Grey"), FontSize = 12.5, Margin = new(0, 12, 0, 10), Text = T("بيفهم الكلام العادي وبينفّذ طلبات من كذا خطوة، عن طريق Gemini من جوجل. تسجيل أوامرك وأسماء النوافذ والأزرار اللي قدامك بتنبعت لجوجل، وبالخطة المجانية ممكن تستخدمها لتحسين خدماتها.", "Understands everyday speech and carries out requests with several steps, using Google's Gemini. Recordings of your commands and the names of windows and buttons in front of you are sent to Google, which may use them to improve its services on the free plan.") };
+        Smarts.Children.Add(note);
+        var key = new PasswordBox { Width = 230, Padding = new(10, 7, 10, 7), Background = new SolidColorBrush(Color.FromRgb(38, 38, 42)), Foreground = Brushes.White, CaretBrush = Brushes.White, BorderThickness = new(0), FlowDirection = FlowDirection.LeftToRight };
+        var use = new Button { Content = T("تشغيل", "Turn on"), Style = (Style)FindResource("White"), Margin = new(8, 0, 0, 0), Padding = new(14, 7, 14, 7) }; var pair = new StackPanel { Orientation = Orientation.Horizontal }; pair.Children.Add(key); pair.Children.Add(use);
+        Row(Smarts, T("المفتاح", "Key"), pair); System.Windows.Automation.AutomationProperties.SetName(key, T("مفتاح الوضع الذكي", "Smart mode key"));
+        var get = new Button { Content = T("خد مفتاح مجاني من جوجل", "Get a free key from Google"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new(14, 7, 14, 7), Margin = new(0, 0, 0, 10) }; get.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true })?.Dispose(); Smarts.Children.Add(get);
+        var state = new TextBlock { Margin = new(0, 0, 0, 10), Visibility = Visibility.Collapsed }; Smarts.Children.Add(state); void Tell(string t) { state.Text = t; state.Visibility = Visibility.Visible; }
+        use.Click += async (_, _) =>
+        {
+            var k = key.Password.Trim(); if (k.Length < 10) { Tell(T("الصق المفتاح هون أول.", "Paste the key here first.")); return; }
+            use.IsEnabled = false; Tell(T("عم بتأكد من المفتاح", "Checking the key")); var wrong = await cloud.Test(k); use.IsEnabled = true; if (wrong is not null) { Tell(wrong.In(S.Arabic)); return; }
+            S.SmartKey = Cloud.Lock(k); S.Smart = true; S.Save(); key.Clear(); Tell(T("الوضع الذكي شغّال. احكي معه عادي.", "Smart mode is on. Talk to it normally."));
+        };
+        Switch(Smarts, T("استخدم الوضع الذكي", "Use smart mode"), null, () => S.Smart && S.SmartKey.Length > 0, v => { if (v && S.SmartKey.Length == 0) { Tell(T("الصق المفتاح أول.", "Paste the key first.")); Fill(); return; } S.Smart = v; S.Save(); });
+        Switch(Smarts, T("خليه يشوف الشاشة", "Let it see the screen"), T("بينبعت لجوجل صورة للشاشة مع كل أمر. هيك بيقدر يضغط على أي إشي ويتأكد من شغله.", "A picture of the screen goes to Google with each command. That lets it click anything and check its work."), () => S.SeeScreen, v => { S.SeeScreen = v; S.Save(); });
 
         Switch(Ways, T("يشتغل مع ويندوز", "Start with Windows"), T("بيضل جاهز جنب الساعة بدون ما تفتح هالشاشة.", "Stays ready by the clock without opening this window."), () => Settings.StartsWithWindows, v => Settings.StartsWithWindows = v);
         Pick(Ways, T("اختصار الكيبورد", "Keyboard shortcut"), Shortcuts, Shortcuts, () => S.Shortcut, v => _setShortcut(v));

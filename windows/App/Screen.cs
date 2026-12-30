@@ -56,10 +56,44 @@ public static class Screen
         try { var t = Task.Run(() => AutomationElement.FocusedElement is { } e && e.Current.ControlType is var k && (k == ControlType.Button || k == ControlType.Hyperlink || k == ControlType.MenuItem) ? e.Current.Name : ""); return t.Wait(1200) ? t.Result : ""; } catch { return ""; }
     }
 
-    /// The middle of the window, clear of the toolbars at the top and sides.
+    /// What is under a point, so a click there can be checked like any other.
+    public static string NameAt(double x, double y)
+    {
+        try { var t = Task.Run(() => AutomationElement.FromPoint(new System.Windows.Point(x, y))?.Current.Name ?? ""); return t.Wait(1200) ? t.Result : ""; } catch { return ""; }
+    }
+
+    /// Where to draw: the largest blank white area of the window, or its middle when there isn't one.
     public static Box Canvas(IntPtr window)
     {
-        var b = Native.Bounds(window); double w = b.Width, h = b.Height;
-        return Box.At(b.Left + w * .28, b.Top + h * .36, w * .44, h * .46);
+        const int Cell = 10; var b = Native.Bounds(window); double w = b.Width, h = b.Height; var middle = Box.At(b.Left + w * .28, b.Top + h * .36, w * .44, h * .46);
+        try
+        {
+            using var bmp = new System.Drawing.Bitmap(b.Width, b.Height); using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(b.Left, b.Top, 0, 0, bmp.Size);
+            int cols = b.Width / Cell, rows = b.Height / Cell; var high = new int[cols + 1]; long top = 0; var best = middle;
+            for (var y = 0; y < rows; y++)
+            {
+                for (var x = 0; x < cols; x++) high[x] = Blank(bmp, x * Cell, y * Cell, Cell) ? high[x] + 1 : 0;
+                var stack = new Stack<int>();
+                for (var x = 0; x <= cols; x++)
+                {
+                    var now = x == cols ? 0 : high[x];
+                    while (stack.Count > 0 && high[stack.Peek()] >= now)
+                    {
+                        var hh = high[stack.Pop()]; var left = stack.Count > 0 ? stack.Peek() + 1 : 0; var ww = x - left; var side = Math.Min(hh, ww); var score = (long)side * side * 4 + (long)hh * ww;
+                        if (score > top) { top = score; best = Box.At(b.Left + left * Cell, b.Top + (y - hh + 1) * Cell, ww * Cell, hh * Cell); }
+                    }
+                    stack.Push(x);
+                }
+            }
+            if (Math.Min(best.Width, best.Height) < 200) return middle;
+            return Box.At(best.Left + best.Width * .1, best.Top + best.Height * .1, best.Width * .8, best.Height * .8);
+        }
+        catch (Exception e) { Settings.Log("canvas: " + e.Message); return middle; }
+    }
+
+    static bool Blank(System.Drawing.Bitmap m, int x, int y, int n)
+    {
+        for (var j = 1; j < n; j += 2) for (var i = 1; i < n; i += 2) { var c = m.GetPixel(x + i, y + j); if (c.R < 250 || c.G < 250 || c.B < 250) return false; }
+        return true;
     }
 }

@@ -25,12 +25,16 @@ public sealed class Apps
     volatile List<(string name, string id)> _all = [];
     public int Count => _all.Count;
 
+    /// "الحاسمة" is close enough to "الحاسبة".
+    static Known? Sounds(string f) => f.Length < 5 || !Words.IsArabic(f) ? null
+        : Table.SelectMany(k => k.Words.Split('|').Where(w => w.Length >= 5 && w[0] == f[0]).Select(w => (k, m: 1 - (double)Words.Distance(f, w) / Math.Max(f.Length, w.Length)))).Where(x => x.m >= .74).OrderByDescending(x => x.m).Select(x => x.k).FirstOrDefault();
+
     public bool Knows(string spoken) => Look(spoken) is not null || Installed(spoken) is not null;
 
     static Known? Look(string spoken)
     {
         var f = Words.Fold(spoken);
-        return Table.FirstOrDefault(k => k.Words.Split('|').Contains(f)) ?? (f.StartsWith("ال") ? Table.FirstOrDefault(k => k.Words.Split('|').Contains(f[2..])) : null);
+        return Table.FirstOrDefault(k => k.Words.Split('|').Contains(f)) ?? Sounds(f) ?? (f.StartsWith("ال") ? Table.FirstOrDefault(k => k.Words.Split('|').Contains(f[2..])) : null);
     }
 
     /// Everything the Start menu can open, desktop and Store apps alike.

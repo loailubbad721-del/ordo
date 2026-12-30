@@ -65,6 +65,22 @@ public static class Words
         return d >= .72 ? d * .85 : 0;
     }
 
+    /// How a phrase sounds, roughly: consonants only, with easily confused Arabic letters merged. Speech models mostly get vowels and pairs like ض/ذ wrong.
+    public static string Sound(string s)
+    {
+        var b = new StringBuilder();
+        foreach (var raw in Fold(s).Split(' '))
+        {
+            var w = raw.Length > 4 && raw.StartsWith("ال") ? raw[2..] : raw; if (w.Length > 2 && w[^1] == 'ه') w = w[..^1];
+            foreach (var c in w)
+            {
+                var m = c switch { 'ا' or 'و' or 'ي' or 'ع' or 'ء' => '\0', 'ث' or 'ص' => 'س', 'ط' => 'ت', 'ض' or 'ذ' or 'ظ' => 'د', 'ق' => 'ك', 'خ' or 'ه' => 'ح', _ => c };
+                if (m != '\0' && (b.Length == 0 || b[^1] != m)) b.Append(m);
+            }
+        }
+        return b.ToString();
+    }
+
     static readonly Dictionary<string, int> Numbers = new()
     {
         ["zero"] = 0, ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7, ["eight"] = 8, ["nine"] = 9, ["ten"] = 10,

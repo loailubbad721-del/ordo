@@ -123,6 +123,36 @@ public static class Parser
         return steps;
     }
 
+    static readonly (string Phrase, string Sound, Command Do)[] Fixed =
+        [.. Rules.Where(r => !r.TakesArg && r.Kind is not (Kind.Yes or Kind.No)).Select(r => (string.Join(' ', r.Phrase), r)).Where(x => Words.IsArabic(x.Item1)).Select(x => (x.Item1, Words.Sound(x.Item1), new Command(x.r.Kind, x.r.Fixed))),
+         .. ((string[])["سكر النافذه", "اغلق النافذه", "سكر البرنامج"]).Select(p => (p, Words.Sound(p), new Command(Kind.Close)))];
+    static readonly string[] Verbs = [.. Rules.Where(r => r.TakesArg && r.Phrase.Length == 1 && r.Phrase[0].Length >= 4 && Words.IsArabic(r.Phrase[0])).Select(r => r.Phrase[0]).Distinct()];
+
+    /// For Arabic that was heard slightly wrong ("سكرى نافيدة"): the one known command that sounds like it, or nothing if two are close.
+    /// Yes and no are never guessed.
+    public static (List<Command> Steps, string Meant) Near(string text)
+    {
+        if (!Words.IsArabic(text)) return ([], "");
+        var s = Words.Sound(text); var whole = Words.Fold(text); static double Like(string a, string b) => 1 - (double)Words.Distance(a, b) / Math.Max(1, Math.Max(a.Length, b.Length));
+        if (s.Length >= 4)
+        {
+            var hits = Fixed.Where(f => f.Sound.Length >= 4).Select(f => (f, m: Like(s, f.Sound) * .6 + Like(whole, f.Phrase) * .4)).OrderByDescending(x => x.m).ToList();
+            var other = hits.FirstOrDefault(x => x.f.Do != hits[0].f.Do).m;
+            if (hits[0].m >= .68 && hits[0].m - other >= .05) return ([hits[0].f.Do], hits[0].f.Phrase);
+        }
+        var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (w.Length < 2) return ([], "");
+        var first = Words.Fold(w[0]); var verb = Verbs.Where(v => Words.Distance(first, v) == 1).ToList(); if (verb.Count == 0) return ([], "");
+        w[0] = verb.OrderBy(v => v.Length).First(); var fixedText = string.Join(' ', w); return (Parse(fixedText), fixedText);
+    }
+
+    /// "Stop" may be guessed freely: stopping by mistake does no harm.
+    public static bool SoundsLikeStop(string text)
+    {
+        if (Parse(text) is [{ Kind: Kind.Stop or Kind.PauseListening }]) return true;
+        var w = Words.Fold(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return w.Length is > 0 and <= 4 && w.Any(x => x is "stop" || ((string[])["وقف", "اوقف", "توقف", "ستوب"]).Any(v => x[0] == v[0] && Words.Distance(x, v) <= 1));
+    }
+
     // Where the first step ends. "and"/"و" only splits when a command follows, and never inside dictated text.
     static (int end, int skip) NextStep(List<Tok> t, bool typing)
     {
@@ -301,6 +331,23 @@ public static class Shapes
         return null;
     }
 
+    /// "path:10,20 30,40;50,60 70,80" on a 0..1000 square. Empty if it isn't a usable drawing.
+    public static (double X, double Y)[][] Path(string text)
+    {
+        var strokes = new List<(double, double)[]>(); var total = 0;
+        foreach (var part in text[5..].Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var points = new List<(double, double)>();
+            foreach (var p in part.Split((char[])[' ', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var xy = p.Split(','); if (xy.Length != 2 || !double.TryParse(xy[0], System.Globalization.CultureInfo.InvariantCulture, out var x) || !double.TryParse(xy[1], System.Globalization.CultureInfo.InvariantCulture, out var y)) return [];
+                points.Add((Math.Clamp(x / 1000, 0, 1), Math.Clamp(y / 1000, 0, 1)));
+            }
+            if (points.Count > 1) strokes.Add([.. points]); total += points.Count; if (total > 1500) break;
+        }
+        return [.. strokes];
+    }
+
     static (double, double)[] Arc(double cx, double cy, double r, double from, double to, int n = 48) =>
         [.. Enumerable.Range(0, n + 1).Select(i => { var a = (from + (to - from) * i / n) * Math.PI / 180; return (cx + r * Math.Cos(a), cy + r * Math.Sin(a)); })];
 
@@ -315,6 +362,7 @@ public static class Shapes
         "heart" => [[.. Enumerable.Range(0, 73).Select(i => { var a = i * 5 * Math.PI / 180; return (.5 + 16 * Math.Pow(Math.Sin(a), 3) / 34, .46 - (13 * Math.Cos(a) - 5 * Math.Cos(2 * a) - 2 * Math.Cos(3 * a) - Math.Cos(4 * a)) / 34); })]],
         "house" => [[(.12, .45), (.12, .97), (.88, .97), (.88, .45), (.12, .45)], [(.03, .47), (.5, .05), (.97, .47)], [(.42, .97), (.42, .67), (.6, .67), (.6, .97)]],
         "smile" => [Arc(.5, .5, .48, -90, 274, 72), Arc(.33, .38, .05, 0, 365, 16), Arc(.67, .38, .05, 0, 365, 16), Arc(.5, .52, .27, 20, 160, 24)],
+        _ when name.StartsWith("path:") => Path(name),
         _ => []
     };
 }

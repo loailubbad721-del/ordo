@@ -3,7 +3,7 @@
   <SolidColorBrush x:Key="Grey" Color="#A9A9B0"/><SolidColorBrush x:Key="Pale" Color="#F4F4F5"/>
   <Style x:Key="Ring" TargetType="FrameworkElement"><Setter Property="Margin" Value="-3"/></Style>
   <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-3" RadiusX="12" RadiusY="12" Stroke="White" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
-  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Pale}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
   <Style TargetType="CheckBox">
     <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Foreground" Value="{StaticResource Pale}"/><Setter Property="MinHeight" Value="52"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
@@ -20,4 +20,8 @@
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value=".85"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value=".65"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="White" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#0B0B0C"/></Style>
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#4A4A51" CornerRadius="4" Margin="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter>
+  </Style>
 </ResourceDictionary>

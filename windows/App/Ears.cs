@@ -7,7 +7,7 @@ namespace Ordo.App;
 /// A small model answers first; the larger one is only asked when exact wording matters.
 public sealed class Ears(string models)
 {
-    const string Hint = "Open Word. Open Paint. Type hello. Click File. Show numbers. Maximize.", HintAr = "افتح وورد. افتح الرسام. اكتب مرحبا. اضغط على ملف. اظهر الأرقام. صغر النافذة.";
+    public const string Hint = "Open Word. Open Paint. Type hello. Click File. Show numbers. Maximize.", HintAr = "افتح وورد. افتح الرسام. افتح الحاسبة. افتح المفكرة. افتح كروم. اكتب مرحبا. اضغط على ملف. اظهر الأرقام. اظهر الشبكة. صغر النافذة. سكر النافذة. ابحث عن مطعم. ارسم دائرة. احفظ الملف. وقف. نعم. لا.";
     WhisperFactory? _main, _fast; readonly SemaphoreSlim _gate = new(1), _loading = new(1);
     readonly int _threads = Math.Clamp(Environment.ProcessorCount - 1, 2, 8);
 
@@ -30,16 +30,22 @@ public sealed class Ears(string models)
     /// The encoder only looks at the seconds there are, not at a full half minute.
     static int Context(float[] a, int least) => Math.Clamp((int)(a.Length / 16000.0 * 50) + 96, least, 1500);
 
-    public async Task<(string text, float sure)> Run(bool fast, float[] a, string lang, string hint, int least, CancellationToken ct)
+    WhisperProcessor Make(bool fast, float[] a, string lang, string hint, int least) =>
+        (fast ? _fast! : _main!).CreateBuilder().WithThreads(_threads).WithNoContext().WithSingleSegment().WithTemperatureInc(0).WithProbabilities().WithMaxTokensPerSegment(60).WithAudioContextSize(Context(a, least)).WithPrompt(hint).WithLanguage(lang).Build();
+
+    static async Task<(string text, float sure)> Read(WhisperProcessor p, float[] a, CancellationToken ct)
     {
-        await using var p = (fast ? _fast! : _main!).CreateBuilder().WithThreads(_threads).WithNoContext().WithSingleSegment().WithTemperatureInc(0).WithProbabilities().WithAudioContextSize(Context(a, least)).WithPrompt(hint).WithLanguage(lang).Build();
         var text = ""; var sure = 0f; await foreach (var s in p.ProcessAsync(a, ct)) if (s.NoSpeechProbability < .85f) { text += s.Text; sure = s.Probability; }
         return (text.Trim(), sure);
     }
 
-    public (string lang, float sure) Language(float[] a)
+    public async Task<(string text, float sure)> Run(bool fast, float[] a, string lang, string hint, int least, CancellationToken ct) { await using var p = Make(fast, a, lang, hint, least); return await Read(p, a, ct); }
+
+    /// Reads as English first, then asks the same model which language it was: once it has run, that question is quick.
+    public async Task<(string text, string lang, float sure)> Quick(float[] a, CancellationToken ct)
     {
-        using var p = _fast!.CreateBuilder().WithThreads(_threads).Build(); var (l, s) = p.DetectLanguageWithProbability(a, (string[])["ar", "en"]); return (l ?? "en", s);
+        await using var p = Make(true, a, "en", Hint, 512); var (en, _) = await Read(p, a, ct); var (l, sure) = p.DetectLanguageWithProbability(a, (string[])["ar", "en"]);
+        return l == "ar" ? ((await Run(true, a, "ar", HintAr, 512, ct)).text, "ar", sure) : (en, "en", sure);
     }
 
     /// <param name="plain">Says whether a first reading is a complete command that needs no closer listening.</param>
@@ -50,9 +56,10 @@ public sealed class Ears(string models)
         {
             return await Task.Run(async () =>
             {
-                var a = Level(audio); var lang = speech == "auto" ? Language(a).lang : speech; ct.ThrowIfCancellationRequested(); var hint = lang == "ar" ? HintAr : Hint;
-                var (quick, _) = await Run(true, a, lang, hint, 512, ct); if (plain(quick)) return quick;
-                return (await Run(false, a, lang, hint, 512, ct)).text;
+                var a = Level(audio); string quick, lang = speech;
+                if (speech == "auto") (quick, lang, _) = await Quick(a, ct); else quick = (await Run(true, a, lang, lang == "ar" ? HintAr : Hint, 512, ct)).text;
+                ct.ThrowIfCancellationRequested(); if (plain(quick)) return quick;
+                return (await Run(false, a, lang, lang == "ar" ? HintAr : Hint, 512, ct)).text;
             }, ct);
         }
         finally { _gate.Release(); }

@@ -16,6 +16,9 @@ public sealed class Settings
     public string Shortcut { get; set; } = "Ctrl+Alt+Space";
     public string Speech { get; set; } = "auto";  // auto, ar, en
     public string Ui { get; set; } = "auto";
+    public bool Smart { get; set; }               // sends commands to Google; off until the user gives a key
+    public string SmartKey { get; set; } = "";    // encrypted for this Windows user
+    public bool SeeScreen { get; set; }
     public double? X { get; set; }
     public double? Y { get; set; }
     public bool Welcomed { get; set; }

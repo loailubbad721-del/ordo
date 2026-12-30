@@ -11,6 +11,7 @@ public sealed class Hands(Apps apps, Marks marks)
     /// True when nothing in the steps depends on exact wording, so the quick speech model's version is good enough.
     public bool Plain(List<Command> steps) => steps.Count > 0 && steps.All(c => c.Kind switch
     {
+        Kind.Yes => false,                                                            // a yes is always heard twice
         Kind.Type or Kind.Search or Kind.Click or Kind.DoubleClick or Kind.RightClick => c.Arg.Length == 0,
         Kind.Open or Kind.Close or Kind.SwitchTo => c.Arg.Length == 0 || apps.Knows(c.Arg), _ => true
     });
@@ -34,7 +35,39 @@ public sealed class Hands(Apps apps, Marks marks)
         _window = Front(); _target = null; var app = Native.ProcessName(_window);
         if (c.Kind == Kind.Number || (c.N > 0 && c.Kind is Kind.DoubleClick or Kind.RightClick)) _target = marks.At(c.N);
         else if (c.Kind is Kind.Click or Kind.DoubleClick or Kind.RightClick) _target = c.Arg.Length == 0 ? marks.Aim : Screen.Find(c.Arg, _window, ct);
-        return new(app, c.Kind == Kind.Press && c.Arg is "enter" or "space" ? Screen.FocusedButton() : _target?.Name ?? "", _typed);
+        return new(app, c.Kind == Kind.Press && c.Arg is "enter" or "space" ? Screen.FocusedButton() : _target?.Name ?? "", _typed, Native.Title(_window));
+    }
+
+    List<Spot> _items = []; Box _pictured; IntPtr _itemsOf; bool _acted;
+
+    /// What the smart mode gets to know: window names, the front window's buttons and, if allowed, a picture.
+    public (View view, byte[]? picture) Observe(bool look, bool names, CancellationToken ct)
+    {
+        var w = Front(); _itemsOf = w; _items = names && w != IntPtr.Zero ? Screen.Clickable(w, ct) : []; _acted = false; byte[]? picture = null; _pictured = default;
+        if (look)
+        {
+            _pictured = Native.Monitor(w == IntPtr.Zero ? Native.GetForegroundWindow() : w).full; using var full = new System.Drawing.Bitmap(_pictured.Width, _pictured.Height); using (var g = System.Drawing.Graphics.FromImage(full)) g.CopyFromScreen(_pictured.Left, _pictured.Top, 0, 0, full.Size);
+            var k = Math.Min(1, 1440.0 / full.Width); using var small = new System.Drawing.Bitmap((int)(full.Width * k), (int)(full.Height * k)); using (var g = System.Drawing.Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(full, 0, 0, small.Width, small.Height); }
+            var m = new MemoryStream(); small.Save(m, System.Drawing.Imaging.ImageFormat.Jpeg); picture = m.ToArray();
+        }
+        return (new(names ? Native.ProcessName(w) : "", names ? Native.Title(w) : "", names ? [.. Native.Windows().Select(Native.Title)] : [], [.. _items.Select(s => s.Name)], picture is not null), picture);
+    }
+
+    /// Like Look for a spoken step, but the target may be an item from the list or a point in the picture.
+    public Scene Look(Step s, CancellationToken ct)
+    {
+        var c = s.Do; if (c.Kind is not (Kind.Click or Kind.DoubleClick or Kind.RightClick) || (s.Item == 0 && s.X < 0)) return Look(c, ct);
+        _window = Front(); _target = null;
+        if (s.Item > 0 && s.Item <= _items.Count)
+        {
+            var was = _items[s.Item - 1]; _target = was;
+            if ((_acted || _window != _itemsOf) && was.Name.Length > 0) _target = Screen.Clickable(_window, ct).Where(x => x.Name == was.Name).OrderBy(x => Math.Abs(x.Cx - was.Cx) + Math.Abs(x.Cy - was.Cy)).FirstOrDefault();      // things may have moved
+        }
+        else if (s.X >= 0 && s.Y >= 0 && _pictured.Width > 0)
+        {
+            double x = _pictured.Left + _pictured.Width * Math.Min(s.X, 1000) / 1000.0, y = _pictured.Top + _pictured.Height * Math.Min(s.Y, 1000) / 1000.0; var name = Screen.NameAt(x, y); _target = new(name.Length > 0 ? name : c.Arg, x, y, 0, 0);
+        }
+        return new(Native.ProcessName(_window), (_target?.Name ?? "") + (c.Arg.Length > 0 && c.Arg != _target?.Name ? $" ({c.Arg})" : ""), _typed, Native.Title(_window));
     }
 
     /// The window changed while the user was being asked: the "yes" was for something else.
@@ -42,7 +75,7 @@ public sealed class Hands(Apps apps, Marks marks)
 
     public Outcome Do(Command c, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
+        ct.ThrowIfCancellationRequested(); _acted = true;
         var needsFront = c.Kind is Kind.Close or Kind.Minimize or Kind.Maximize or Kind.Restore or Kind.SnapLeft or Kind.SnapRight or Kind.Type or Kind.Press or Kind.Click or Kind.DoubleClick or Kind.RightClick or Kind.Number or Kind.ScrollUp or Kind.ScrollDown or Kind.Draw or Kind.Delete or Kind.ShowNumbers;
         if (needsFront && !(c.Kind == Kind.Close && c.Arg != "") && !(c.Arg == "win"))
         {

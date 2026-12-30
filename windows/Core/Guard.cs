@@ -1,7 +1,7 @@
 namespace Ordo;
 
 /// What is in front when a step runs. Process is the exe name without ".exe".
-public sealed record Scene(string Process = "", string Target = "", bool TypedJustNow = false);
+public sealed record Scene(string Process = "", string Target = "", bool TypedJustNow = false, string Title = "");
 
 /// Decides which steps need a spoken or clicked "yes" first.
 public static class Guard
@@ -13,6 +13,7 @@ public static class Guard
         "ارسال", "ارسل", "حذف", "احذف", "ازاله", "مسح", "شراء", "اشتر", "دفع", "ادفع", "طلب", "اطلب", "نشر", "انشر", "تحويل", "تاكيد", "الغاء التثبيت", "تسجيل الخروج", "عدم الحفظ", "تجاهل", "اعاده تعيين", "استبدال", "مشاركه", "الغاء الاشتراك"
     ];
     static readonly HashSet<string> Chats = ["whatsapp", "whatsapp.root", "telegram", "slack", "ms-teams", "teams", "discord", "outlook", "olk", "messenger", "skype", "signal"];
+    static readonly string[] ChatSites = ["WhatsApp", "Messenger", "Telegram", "Instagram", "Discord", "Slack", "Microsoft Teams", "واتساب"];
     static readonly HashSet<string> Shells = ["cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "regedit"];
 
     public static bool RiskyName(string name)
@@ -39,6 +40,7 @@ public static class Guard
                 var keys = c.Arg.Split('+');
                 if (c.Arg == "send") return new("أرسلها؟", "Send it?");
                 if (keys[^1] == "delete") return new("أحذف المحدّد؟", "Delete what's selected?");
+                if (c.Arg == "ctrl+enter" || (c.Arg is "enter" or "alt+s" && Chats.Contains(app)) || (c.Arg == "enter" && ChatSites.Any(x => s.Title.Contains(x, StringComparison.OrdinalIgnoreCase)))) return new("أرسلها؟", "Send it?");
                 if (keys[^1] == "enter" && Chats.Contains(app)) return new("أرسلها؟", "Send it?");
                 if (keys[^1] == "enter" && Shells.Contains(app)) return new("أنفّذ هالأمر؟", "Run this command?");
                 if (app == "olk" || app == "outlook") if (c.Arg is "alt+s" or "ctrl+enter") return new("أرسلها؟", "Send it?");

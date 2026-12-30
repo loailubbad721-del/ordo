@@ -48,17 +48,20 @@
 
 <section class="band whiteb" id="install"><div class="in">
   <h2>تنزيل ORDO على الآيفون</h2>
-  <p class="lead">بدون آب ستور. الآيفون بيقبل التطبيق لما يكون موقّع بحساب آبل، وSideStore بيوقّعه مجاناً بحسابك العادي.</p>
-  <div class="acts" style="margin-top:26px">
-    <a class="btn gray" href="sidestore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ SideStore</a>
-    <a class="btn line" href="altstore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ AltStore</a>
-    <a class="btn line" href="https://github.com/loailubbad721-del/ordo/releases/download/app/ORDO.ipa">ملف IPA</a>
-  </div>
+  <p class="lead">من الجوال نفسه، على iOS 27 وواي فاي. الآيفون بيقبل التطبيق لما يكون موقّع بحساب آبل، وأداة siboot المجانية بتوقّعه بحسابك وبتنزّله.</p>
   <ol class="steps">
-    <li><h3>SideStore على الجوال</h3>مرة وحدة. على iOS 27 بدون كمبيوتر من <a href="https://sideinstaller.net/install.html">sideinstaller.net</a>، والأقدم بده كمبيوتر من <a href="https://sidestore.io">sidestore.io</a>.</li>
-    <li><h3>إضافة ORDO</h3>من الزر الأول فوق، وبعدها "تثبيت".</li>
-    <li><h3>السماح من الإعدادات</h3>عام ← إدارة VPN والجهاز ← الوثوق بالحساب.</li>
+    <li><h3>تطبيقين من آب ستور</h3><div class="acts"><a class="btn line" href="https://apps.apple.com/app/id1543537943">a-Shell mini</a><a class="btn line" href="https://apps.apple.com/app/id1441195209">WireGuard</a></div></li>
+    <li><h3>ملف الاتصال</h3>بينزل من الزر، وبعدها بتطبيق WireGuard: + ثم Create from file or archive، وتشغيل Loopback.<div class="acts"><a class="btn line" href="https://sideinstaller.net/loopback">ملف Loopback</a></div></li>
+    <li><h3>تشغيل الأداة</h3>بينلصق السطر بتطبيق a-Shell mini، وبعده Return، وبعدها Allow.<div class="acts"><button class="btn gray" data-copy="curl -fsSL https://raw.githubusercontent.com/FrizzleM/siboot/main/ashell/install.sh | sh">نسخ السطر</button></div></li>
+    <li><h3>تنزيل ORDO</h3>من صفحة Install: Custom .ipa، وبينلصق الرابط، وبعدها Install.<div class="acts"><button class="btn gray" data-copy="https://github.com/loailubbad721-del/ordo/releases/download/app/ORDO.ipa">نسخ رابط ORDO</button></div></li>
+    <li><h3>ربط الجوال، أول مرة بس</h3>Start pairing، وبعدها الإعدادات ← الخصوصية والأمن ← وضع المطوّر ← Pair with siboot بآخر الصفحة، والرمز اللي بيطلع بالنافذة الصغيرة.</li>
+    <li><h3>السماح من الإعدادات</h3>عام ← VPN وإدارة الجهاز ← الوثوق بالحساب.</li>
   </ol>
+  <p class="lead">بالحساب المجاني التطبيق بيشتغل 7 أيام، وبيتجدد من My apps بنفس الأداة. كلمة السر بتنكتب جوّا الأداة، وهي مش من آبل، فالأفضل حساب آبل جديد إلها.</p>
+  <div class="acts" style="margin-top:22px">
+    <a class="btn line" href="https://github.com/loailubbad721-del/ordo/releases/download/app/ORDO.ipa">ملف IPA</a>
+    <a class="btn line" href="sidestore://source?url=https://loailubbad721-del.github.io/ordo/source.json">إضافة لـ SideStore</a>
+  </div>
 </div></section>
 
 <section class="band inkb"><div class="in">
@@ -82,6 +85,11 @@
       setTimeout(() => { it.textContent = talk[k][1]; it.style.visibility = 'visible'; }, 1900);
     });
   }
+  for (const b of document.querySelectorAll('[data-copy]')) b.onclick = async () => {
+    const t = b.textContent;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'انتسخ'; setTimeout(() => { b.textContent = t; }, 1500); }
+    catch { prompt('انسخه من هون', b.dataset.copy); }
+  };
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>

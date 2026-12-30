@@ -51,6 +51,8 @@ button{cursor:pointer;border:0;background:none}
 .steps li:last-child::before{background:var(--gray);border-color:var(--gray)}
 .inkb .steps li::before{border-color:var(--white)}
 .inkb .steps li:last-child::before{color:var(--ink)}
+.steps .acts{margin-top:12px}
+button.btn{border:0;font-family:inherit;font-size:inherit;cursor:pointer}
 .lead{max-width:62ch;margin-top:14px}
 code{direction:ltr;unicode-bidi:isolate;font:500 14px/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 .copy{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:28px;padding:14px 18px;border-radius:20px;background:#ffffff1a}

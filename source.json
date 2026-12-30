@@ -1,0 +1,34 @@
+{
+ "name": "ORDO",
+ "identifier": "app.ordo.source",
+ "apps": [
+  {
+   "name": "ORDO",
+   "bundleIdentifier": "app.ordo.personal",
+   "developerName": "ORDO",
+   "subtitle": "مساعد صوتي بالعربي",
+   "localizedDescription": "بيسمع أوامرك وبينفّذها، وبيضل معك وإنت برّاته.",
+   "iconURL": "https://loailubbad721-del.github.io/ordo/icons/512.png",
+   "tintColor": "2036F5",
+   "versions": [
+    {
+     "version": "1.0",
+     "date": "2026-12-30",
+     "downloadURL": "https://github.com/loailubbad721-del/ordo/releases/download/app/ORDO.ipa",
+     "size": 0,
+     "minOSVersion": "17.0"
+    }
+   ],
+   "appPermissions": {
+    "entitlements": [],
+    "privacy": {
+     "NSMicrophoneUsageDescription": "عشان يسمع أوامرك",
+     "NSSpeechRecognitionUsageDescription": "عشان يفهم أوامرك",
+     "NSContactsUsageDescription": "عشان يلاقي رقم الشخص لما تحكي اسمه",
+     "NSCameraUsageDescription": "عشان يضوّي الكشاف"
+    }
+   }
+  }
+ ],
+ "news": []
+}

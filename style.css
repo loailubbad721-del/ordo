@@ -43,7 +43,7 @@ button{cursor:pointer;border:0;background:none}
 .whiteb{background:var(--white);color:var(--ink)}
 .inkb{background:var(--ink)}
 .say{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0 48px;margin-top:36px}
-.say li{padding-block:16px;border-top:2px solid var(--ink)}
+.say li{padding-block:16px;border-top:2px solid currentColor}
 .say b{display:block;font-size:21px;font-weight:600;line-height:1.4}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px 40px;margin-top:36px;counter-reset:s}
 .steps li{counter-increment:s}

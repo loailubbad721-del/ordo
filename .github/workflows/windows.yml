@@ -94,15 +94,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: "shots*" }
-
-  release:
-    needs: desktop
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: installer }
-      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-        run: |
-          gh release view windows >/dev/null 2>&1 || gh release create windows --title "ORDO for Windows" --notes "Voice assistant for Windows 10 and 11, 64-bit." --latest=false
-          gh release upload windows ORDO-Setup.exe --clobber

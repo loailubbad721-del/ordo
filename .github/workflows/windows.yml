@@ -1,0 +1,108 @@
+name: Windows app
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows
+  cancel-in-progress: true
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: windows, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Test the command logic
+        run: dotnet run --project Core.Tests -c Release
+      - uses: actions/cache@v4
+        with: { path: windows/models, key: models-1 }
+      - name: Speech models
+        run: |
+          New-Item -ItemType Directory -Force models | Out-Null
+          $from = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main"
+          if (!(Test-Path models/main.bin)) { curl.exe -fsSL --retry 4 -o models/main.bin "$from/ggml-small-q5_1.bin"; if ($LASTEXITCODE) { exit 1 } }
+          if (!(Test-Path models/fast.bin)) { curl.exe -fsSL --retry 4 -o models/fast.bin "$from/ggml-base-q5_1.bin"; if ($LASTEXITCODE) { exit 1 } }
+          Get-FileHash models/* | Format-List Hash, Path
+      - name: Build
+        run: |
+          dotnet publish App -c Release -o out/app
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item models out/app/models -Recurse
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT","$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.OpenMP" -Directory | Where-Object FullName -notmatch 'debug|onecore'
+          $crt | ForEach-Object { Copy-Item "$($_.FullName)\*.dll" out/app -Force }
+          if (!(Test-Path out/app/vcruntime140.dll)) { throw "no C++ runtime" }
+          Get-ChildItem out/app -Recurse | Measure-Object Length -Sum
+      - name: Installer
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp installer\ordo.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Item out/ORDO-Setup.exe | Format-List Length
+      - run: dotnet publish E2E -c Release -o out/e2e
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: windows/out/ORDO-Setup.exe, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: e2e, path: windows/out/e2e }
+
+  desktop:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/cache@v4
+        with: { path: piper, key: piper-1 }
+      - name: Test voices
+        run: |
+          if (Test-Path piper/ar.onnx) { exit 0 }
+          New-Item -ItemType Directory -Force piper | Out-Null
+          function Get-It($u, $o) { curl.exe -fsSL --retry 4 -o $o $u; if ($LASTEXITCODE) { throw $u } }
+          Get-It "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" piper.zip
+          Expand-Archive piper.zip piper
+          $v = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
+          foreach ($x in "", ".json") {
+            Get-It "$v/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx$x" "piper/ar.onnx$x"
+            Get-It "$v/en/en_US/lessac/medium/en_US-lessac-medium.onnx$x" "piper/en.onnx$x"
+          }
+      - name: Install
+        run: |
+          Set-DisplayResolution -Width 1600 -Height 900 -Force -ErrorAction SilentlyContinue
+          $p = Start-Process installer/ORDO-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=install.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content install.log -Tail 40; exit 1 }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\ORDO" | Measure-Object Length -Sum
+          (Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Out-String)
+      - name: Use it by voice on the desktop
+        run: |
+          & e2e/Ordo.E2E.exe "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe" "$pwd\shots" "$pwd\piper" 2>&1 | Tee-Object shots.txt
+          exit $LASTEXITCODE
+      - name: Uninstall
+        if: always()
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\ORDO\unins000.exe" "/VERYSILENT" -Wait; Start-Sleep 4
+          if (Test-Path "$env:LOCALAPPDATA\Programs\ORDO\ORDO.exe") { throw "still installed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: "shots*" }
+
+  release:
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: installer }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          gh release view windows >/dev/null 2>&1 || gh release create windows --title "ORDO for Windows" --notes "Voice assistant for Windows 10 and 11, 64-bit." --latest=false
+          gh release upload windows ORDO-Setup.exe --clobber

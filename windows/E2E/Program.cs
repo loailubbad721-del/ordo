@@ -118,10 +118,10 @@ async Task Lab()
         float[] v; try { v = [.. new float[4800], .. Voice(t).Select(x => x / 32768f), .. new float[6400]]; } catch (Exception e) { Console.WriteLine(e.Message); continue; }
         var a = new float[Math.Max(v.Length + 4800, 19200)]; v.CopyTo(a, 0); var w = Stopwatch.StartNew(); long Lap() { var m = w.ElapsedMilliseconds; w.Restart(); return m; }
         var truth = Words.IsArabic(t) ? "ar" : "en"; all++; string Meaning(string x) { var c = Parser.Parse(x); var near = ""; if (c.Count == 0) { (c, near) = Parser.Near(x); near = near == "" ? "" : "~"; } return near + string.Join(" ; ", c.Select(k => k.Kind + " " + k.Arg)); }
-        var (q, l) = await ears.Quick(a, y => Parser.Parse(y).Count > 0 || Parser.Near(y, .8).Steps.Count > 0, no); var line = $"{v.Length / 16000.0:0.0}s \"{t}\"  quick {l} {Lap()}ms \"{q}\" -> {Meaning(q)}"; if (l == truth) right++;
+        var (q, l) = await ears.Quick(a, y => Parser.Parse(y).Count > 0 || Parser.Near(y).Steps.Count > 0, no); var line = $"{v.Length / 16000.0:0.0}s \"{t}\"  quick {l} {Lap()}ms \"{q}\" -> {Meaning(q)}"; if (l == truth) right++;
         var (x, sure) = await ears.Run(false, a, truth, truth == "ar" ? Ears.HintAr : Ears.Hint, 512, no); line += $"\n      main {Lap()}ms {sure:0.00} \"{x}\" -> {Meaning(x)}";
         var (sx, _) = await ears.Run(true, a, truth, "", 384, no); line += $"\n      spot {Lap()}ms \"{sx}\" stop {Parser.SoundsLikeStop(sx)}, same {Parser.SameSound(x, sx)}";
-        var stops = await ears.Spot(v, "auto", "Stop. ", "وقف. ", Parser.SoundsLikeStop, v.Length < Vad.Rate * 1.8); var should = t is "Stop." or "وقف"; line += $"\n      stop word {Lap()}ms {(stops is not null == should ? "right" : "WRONG")} \"{stops ?? ears.Last}\""; Console.WriteLine(line);
+        var stops = await ears.Spot(v, "auto", "Stop. ", "وقف. ", Parser.SoundsLikeStop); var should = t is "Stop." or "وقف"; line += $"\n      stop word {Lap()}ms {(stops is not null == should ? "right" : "WRONG")} \"{stops ?? ears.Last}\""; Console.WriteLine(line);
     }
     Console.WriteLine($"language right {right} of {all}");
 }

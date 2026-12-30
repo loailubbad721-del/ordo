@@ -53,9 +53,9 @@ public sealed class Ears(string models)
 
     /// Reads the same sound as both languages. That is quicker than asking the model which one it was,
     /// and a reading in the wrong language rarely makes a command.
-    public async Task<(string text, string lang)> Quick(float[] a, Func<string, bool> plain, CancellationToken ct)
+    public async Task<(string text, string lang)> Quick(float[] a, Func<string, bool> known, CancellationToken ct)
     {
-        var (ar, arSure) = await Run(true, a, "ar", "", 384, ct); var (en, enSure) = await Run(true, a, "en", "", 384, ct); bool arOk = plain(ar), enOk = plain(en);
+        var (ar, arSure) = await Run(true, a, "ar", "", 384, ct); var (en, enSure) = await Run(true, a, "en", "", 384, ct); bool arOk = known(ar), enOk = known(en);
         return arOk != enOk ? arOk ? (ar, "ar") : (en, "en") : arSure >= enSure - .04f ? (ar, "ar") : (en, "en");
     }
 
@@ -68,7 +68,7 @@ public sealed class Ears(string models)
             return await Task.Run(async () =>
             {
                 var a = Level(audio); string quick, lang = speech;
-                if (speech == "auto") (quick, lang) = await Quick(a, plain, ct); else quick = (await Run(true, a, lang, "", 384, ct)).text;
+                if (speech == "auto") (quick, lang) = await Quick(a, known, ct); else quick = (await Run(true, a, lang, "", 384, ct)).text;
                 ct.ThrowIfCancellationRequested(); if (plain(quick)) return quick;
                 var full = (await Run(false, a, lang, Brief(audio) ? "" : lang == "ar" ? HintAr : Hint, 512, ct)).text;
                 if (speech == "auto" && !known(full))                                     // perhaps it was the other language after all
@@ -83,8 +83,7 @@ public sealed class Ears(string models)
     }
 
     /// Quick look for a few known words (the wake phrase, "stop"): tries English, then Arabic.
-    /// <param name="twice">Lets the larger model have a second listen when the small one didn't find it.</param>
-    public async Task<string?> Spot(float[] audio, string speech, string hint, string hintAr, Func<string, bool> wanted, bool twice = false)
+    public async Task<string?> Spot(float[] audio, string speech, string hint, string hintAr, Func<string, bool> wanted)
     {
         await Load(); await _gate.WaitAsync();
         try
@@ -92,7 +91,7 @@ public sealed class Ears(string models)
             return await Task.Run(async () =>
             {
                 var a = Level(audio);
-                foreach (var fast in twice ? (bool[])[true, false] : [true]) foreach (var l in speech == "ar" ? (string[])["ar", "en"] : speech == "en" ? ["en"] : ["en", "ar"]) { var (t, _) = await Run(fast, a, l, l == "ar" ? hintAr : hint, 384, default); Last = t; if (wanted(t)) return t; }
+                foreach (var l in speech == "ar" ? (string[])["ar", "en"] : speech == "en" ? ["en"] : ["en", "ar"]) { var (t, _) = await Run(true, a, l, l == "ar" ? hintAr : hint, 384, default); Last = t; if (wanted(t)) return t; }
                 return null;
             });
         }

@@ -78,6 +78,6 @@ public sealed class Program : Application
     string Status() => JsonSerializer.Serialize(new
     {
         state = _a.State.ToString(), line = _a.Line.En, mic = _s.Mic, aside = _a.Aside, smart = _s.Smart, see = _s.SeeScreen, micOpen = _a.MicOpen, control = _s.Control, controlling = _a.Controlling, paused = _a.Paused, overlay = _overlay.IsVisible, window = _main?.IsVisible == true, hotkey = _hotkeyOk, shortcut = _s.Shortcut,
-        apps = _apps.Count, arabicVoice = _voice.HasArabic, spoken = _voice.LastBytes, heard = _a.Recent.FirstOrDefault().heard ?? "", did = _a.Recent.FirstOrDefault().did ?? "", count = _a.Recent.Count
+        apps = _apps.Count, arabicVoice = _voice.HasArabic, spoken = _voice.LastBytes, heard = _a.Recent.FirstOrDefault().heard ?? "", did = _a.Recent.FirstOrDefault().did ?? "", count = _a.Handled
     });
 }

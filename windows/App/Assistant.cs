@@ -25,6 +25,7 @@ public sealed class Assistant
     public string Aside => _ears.Last;
     public bool Paused { get; private set; }
     public readonly List<(DateTime at, string heard, string did)> Recent = [];
+    public int Handled { get; private set; }
     public event Action? Changed;
 
     public Assistant(Settings s, IMic mic, Ears ears, Voice voice, Hands hands, Marks marks, Cloud cloud)
@@ -88,7 +89,7 @@ public sealed class Assistant
     /// Said while something else was going on: "stop" counts at once, anything else waits its turn.
     async Task Meanwhile(Said u)
     {
-        if (u.Audio.Length <= Vad.Rate * 3 && await _ears.Spot(u.Audio, S.Speech, "Stop. ", "وقف. ", Parser.SoundsLikeStop, u.Audio.Length < Vad.Rate * 1.8) is not null) { if (u.Cut == _cut && _state is State.Working or State.Thinking) StopAll(); return; }
+        if (u.Audio.Length <= Vad.Rate * 3 && await _ears.Spot(u.Audio, S.Speech, "Stop. ", "وقف. ", Parser.SoundsLikeStop) is not null) { if (u.Cut == _cut && _state is State.Working or State.Thinking) StopAll(); return; }
         if (u.Cut != _cut || !S.KeepListening || _state is State.Idle or State.Waiting or State.Paused) return;
         _next.Add(u); while (_next.Count > 12) _next.RemoveAt(0); if (_state == State.Listening) Flush();
     }
@@ -219,7 +220,7 @@ public sealed class Assistant
     public event Action? Limited;
     public event Action? ShowHelp;
 
-    void Note(string heard, string did) { Recent.Insert(0, (DateTime.Now, heard, did)); if (Recent.Count > 30) Recent.RemoveAt(30); Changed?.Invoke(); }
+    void Note(string heard, string did) { Handled++; Recent.Insert(0, (DateTime.Now, heard, did)); if (Recent.Count > 30) Recent.RemoveAt(30); Changed?.Invoke(); }
 
     void Again(Say line)
     {

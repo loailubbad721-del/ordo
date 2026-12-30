@@ -113,6 +113,15 @@ public static class Parser
     /// All steps in a sentence. Empty if any part is not understood: half a request is never carried out.
     public static List<Command> Parse(string text)
     {
+        var steps = Read(text); if (steps.Count > 0) return steps;
+        var first = text.TrimStart().Split(' ')[0]; var fold = Words.Fold(first);                 // "Clicksend", "افتحيوتيوب": two words heard as one
+        foreach (var v in (string[])["click", "open", "افتح", "اضغط", "ابحث"])
+            if (fold.StartsWith(v) && fold.Length >= v.Length + 3 && first.Length >= v.Length + 3 && fold[v.Length..].TrimEnd('.') is not ("ing" or "ers")) return Read(text.TrimStart().Insert(v.Length, " "));
+        return [];
+    }
+
+    static List<Command> Read(string text)
+    {
         var t = Tokens(text);
         for (var again = true; again && t.Count > 0;)
         {
